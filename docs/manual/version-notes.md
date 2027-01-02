@@ -1,16 +1,16 @@
 ---
 type: reference
-title: Version notes and 0.1.83 changes
+title: Version notes and 0.1.84 changes
 tags: [releases, compatibility]
 ---
 
-# Version notes and 0.1.83 changes
+# Version notes and 0.1.84 changes
 
-The desktop sections cover [RibBit 0.1.83](https://github.com/JoeMattie/RibBit/releases/tag/0.1.83). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
+The desktop sections cover [RibBit 0.1.84](https://github.com/JoeMattie/RibBit/releases/tag/0.1.84). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
 
 ## Browser window
 
-The [browser window](https://joemattie.github.io/RibBit/) and desktop app both show **0.1.83** inside the top-left logo. The [browser publication](https://github.com/JoeMattie/RibBit/actions/runs/53208879917) used [revision 1be20fd](https://github.com/JoeMattie/RibBit/commit/1be20fdba16c4c4d52fd21d7ef0df44b376ada82). The local MCP server is desktop only.
+The [browser window](https://joemattie.github.io/RibBit/) and desktop app both show **0.1.84** inside the top-left logo. The [browser publication](https://github.com/JoeMattie/RibBit/actions/runs/53237302509) used [revision b5cd22e](https://github.com/JoeMattie/RibBit/commit/b5cd22eee6d24228fda9118d467e122d31bc1827). All 28 published files matched their expected hashes. The browser check passed in Chrome. The local MCP server is desktop only.
 
 - Local recovery restores songs X and Y. **Song** opens and downloads native `.rib` files and exports WAV audio or MIDI notes. See [Browser songs and MIDI input](browser-songs.md).
 - **Connect MIDI keyboard** below the sequencer enables input with Web MIDI support, HTTPS, and permission.
@@ -20,6 +20,20 @@ The [browser window](https://joemattie.github.io/RibBit/) and desktop app both s
 ## First browser beta
 
 The first beta remains available as [Classic](https://joemattie.github.io/RibBit/classic/). Use **Load** for the project saved in your browser profile or **Open** for a [downloaded `.ribweb` file](browser-projects.md).
+
+## Changes in 0.1.84
+
+- During playback with [**Write** on in Automation](automation.md#record-a-control-change), you hear changes immediately. Your drag overrides recorded automation for that control until you release it. Recorded automation then resumes.
+- On **Voodoo FX 3000** (EQ), you can [sweep a band across several steps](automation.md#record-an-eq-sweep) in one drag. The first automation note no longer interrupts the sweep.
+
+### Desktop downloads for 0.1.84
+
+The [Windows build](https://github.com/JoeMattie/RibBit/actions/runs/53235239840) passed at [commit b5cd22e](https://github.com/JoeMattie/RibBit/commit/b5cd22eee6d24228fda9118d467e122d31bc1827). On Mac, 177 tests passed with one expected MIDI skip. Apple notarized the signed Mac app. Both ZIP files from the [release run](https://github.com/JoeMattie/RibBit/actions/runs/53238268557) matched these SHA-256 hashes.
+
+| Download | SHA-256 |
+|---|---|
+| `RibBit-0.1.84-Windows.zip` | `c465ae6c1afc2ded0f743bdc54a91daf8bdf21444ed5f2f3a08efef958ce2a64` |
+| `RibBit-0.1.84-Mac.zip` | `5857b51689fea0b5e586673d77dac97189eae87566e0b7f2ea1c4940a2e24e0f` |
 
 ## Changes in 0.1.83
 
@@ -366,6 +380,8 @@ These changes affect test 70 and earlier builds and are kept here for readers us
 - **Test 48 and earlier:** wait for the saved message after **Save as** on a slow drive; older release folders; each release collected its own changes and shipped limits.
 
 ## Picture sources
+
+The 0.1.83 pictures show the same control layout as 0.1.84.
 
 The verified 0.1.83 Mac package drew `new-song.png` offscreen with `--picture`. A locally re-signed copy of the same app drew the main window, Options, Mixer, Rotate selection, Hotkey Hover Guide, and MCP settings. The hidden window used an isolated home, muted playback, and the invented song Pond at midnight.
 

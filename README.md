@@ -15,7 +15,7 @@ For earlier `.ribweb` projects, [open Classic](https://joemattie.github.io/RibBi
 
 RibBit is a free, open-source pattern sequencer and synthesizer for Windows and Mac. Versions for iPad and Android are planned. Test builds may have bugs. Keep backups.
 
-[Download RibBit 0.1.83 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.83), for Windows 10 version 1607 or later or Windows 11. Apple has checked the signed Mac app. The Mac zip is still [not for testers](docs/test-builds.md#why-the-mac-zip-is-not-for-testers-yet).
+[Download RibBit 0.1.84 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.84), for Windows 10 version 1607 or later or Windows 11. Apple has checked the signed Mac app. The Mac zip is still [not for testers](docs/test-builds.md#why-the-mac-zip-is-not-for-testers-yet).
 
 ![RibBit 0.1.83 Note Grid with Piano in C Major and shared Write right of Options.](docs/images/main-window.png)
 
@@ -30,7 +30,7 @@ RibBit is a free, open-source pattern sequencer and synthesizer for Windows and 
 - [Explore 304 factory sounds](docs/manual/sounds.md), [mix 16 tracks](docs/manual/mixing.md), [assign MIDI knobs](docs/manual/midi-knobs.md), and [watch eight pedals](docs/manual/pedal-displays.md).
 - [Play and loop songs](docs/manual/playback.md). [Save songs and export WAV, MIDI, or MP3](docs/manual/saving.md) on Windows.
 
-[RibBit 0.1.83](docs/manual/version-notes.md#changes-in-0183) keeps **Rotate** on as you [draw successive selections](docs/manual/write-notes.md#transpose-and-rotate). Desktop and web show the version inside the top-left logo. Hover there for the [updated shortcut guide](docs/manual/shortcuts.md#editing-and-playback-hotkeys).
+In [RibBit 0.1.84](docs/manual/version-notes.md#changes-in-0184), you hear changes immediately when you [record automation with **Write**](docs/manual/automation.md#record-a-control-change). Your drag takes priority over recorded automation for that control until you let go. You can [sweep an EQ band](docs/manual/automation.md#record-an-eq-sweep) across several steps in one drag.
 
 On desktop, [connect a local MCP client](docs/manual/mcp.md) in **Options** > **Settings** > **MCP**. The optional server offers 93 tools on `127.0.0.1`.
 
@@ -41,7 +41,7 @@ On desktop, [connect a local MCP client](docs/manual/mcp.md) in **Options** > **
 Test builds are pre-releases on the [Releases](https://github.com/JoeMattie/RibBit/releases) page.
 
 1. Read the release notes on what is new, missing, and wrong.
-2. Under **Assets**, download **RibBit-0.1.83-Windows.zip**.
+2. Under **Assets**, download **RibBit-0.1.84-Windows.zip**.
 3. Close RibBit.
 4. Right-click the zip, choose **Extract All**, and keep it in a folder such as `Music`, not inside the zip.
 5. Open the RibBit folder and start RibBit.

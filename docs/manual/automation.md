@@ -44,6 +44,16 @@ Finish drawing a wave first. Turning on **Write** on a new automation note cance
 5. Drag a pedal or synth control during playback to record changes on each passing step. Unchanged values leave empty steps alone.
 6. Pause between two sweeps. Stop and listen back for a steady value during the pause. Shared notes can glide or jump instead.
 
+With **Write** on in Automation during playback, you hear each change immediately. While you drag, your setting takes priority over recorded automation for that control. When you let go, recorded automation resumes.
+
+## Record an EQ sweep
+
+1. Open **Voodoo FX 3000** (EQ) in the [Mixer](mixing.md#use-the-effects). A new song has one on **Master 1**.
+2. In **Automation**, choose the track for the sweep.
+3. Turn on **Write** and **Follow**. Press **Play**.
+4. On the pedal or in the large view, drag the point for a **Bell** band upward. Keep dragging sideways across several steps as RibBit records each change.
+5. Release the point. Replay the passage to hear the sweep.
+
 ## Record controls into a selected step
 
 1. Select an automation slot at the cursor and turn on shared **Write** right of **Options**.
@@ -73,7 +83,8 @@ On the [six test 73 pedals](test-73-pedals.md), **Glide** slides numeric setting
 - A change in the **Mixer** counts from the start of its step, before the notes on that step. This includes volumes, **MUTE**, **SOLO**, sends, and the settings and switches of effects.
 - **Play**, a jump and the song starting over begin as if the song had played up to there. In a loop, changes stay.
 - If two automation notes on the same step change one control, the lower track counts.
-- While the song plays, the controls in the **Edit** panel and in the **Mixer** move with the automation notes. With **Glide**, they slide. After **Stop**, they show the settings of the song again. If you turn a control that automation moves while it plays, you begin at the value that you see and you change the song itself; you hear your value until the next automation note, and one **Undo** brings the old setting back. A control that you hold stays under your hand. While **Write** is on in Automation, the controls show the active note.
+- While the song plays, the controls in the **Edit** panel and in the **Mixer** move with the automation notes. With **Glide**, they slide. After **Stop**, they show the settings of the song again. While **Write** is on in Automation, the controls show the active note.
+- When you edit the song's base setting during playback, you start at the displayed value. You hear your change until the next automation note for that control. **Undo** restores the old setting.
 - After **Stop**, a key sounds as the song is saved.
 
 ## Glide an automation note
