@@ -24,6 +24,8 @@ public:
     EditButtons editButtons() { return {addNew, clone, repeat, remove, copy, pasteClones, pasteRepeats}; }
 
     songs::SongButton& groupButton() { return group; }
+    void setRotateMode(std::function<bool()> active) { strip.isRotateOn = std::move(active); }
+    bool canRotatePatterns() const { return rotationAvailable; }
     void pressSelect();
     void moveSelector(SlotDistance);
     void setSelectorColour(look::ColourName colour) { strip.setSelectorColour(colour); }
@@ -41,7 +43,7 @@ public:
         return !arranger.whyNot(step > 0 ? Action::numberUp : Action::numberDown);
     }
 
-    std::function<void()> onNumberButtonsChanged;
+    std::function<void()> onShelfButtonsChanged;
 
     bool isTappingSlot() const { return tappingSlot; }
 
@@ -120,6 +122,7 @@ private:
     juce::TimedCallback soundsRest{[this] { soundsRestTimer(); }};
     juce::TimedCallback chipsTimer{[this] { chipsTimerCallback(); }};
     songs::SongStrip strip;
+    bool rotationAvailable = false;
     juce::Rectangle<int> stripPanel, buttonsPanel;
     SongButton addNew{"NEW", "New", {}};
     SongButton clone{"CLONE", "Clone", {}};

@@ -419,8 +419,6 @@ std::optional<SongStrip::PressKind> SongStrip::kindOfPress(const juce::MouseEven
     if (part.place < 0)
         return std::nullopt;
     const auto button = buttonOf(event);
-    if (part.row && SelectionKeys::atPress(event).add)
-        return PressKind::tap;
     if (part.row && event.source.isMouse() &&
         (button == PressButton::middle || (button == PressButton::left && event.mods.isCtrlDown())))
         return PressKind::editClick;
@@ -471,7 +469,8 @@ void SongStrip::press(const juce::MouseEvent& event)
 
     const auto earlierClick = std::exchange(lastClick, std::nullopt);
     const auto part = partAt(event.position);
-    auto kind = kindOfPress(event, part, earlierClick);
+    const auto keys = SelectionKeys::atPress(event, part.row && !state.openSelection && isRotateOn && isRotateOn());
+    auto kind = part.row && keys.add && part.place >= 0 ? PressKind::tap : kindOfPress(event, part, earlierClick);
     if (!kind)
         return;
     if (kind == PressKind::secondPress && hasScrolled && !canBeDragged(part))
@@ -491,7 +490,7 @@ void SongStrip::press(const juce::MouseEvent& event)
                  .dragStart = event.position,
                  .dragNow = event.position,
                  .pressed = PressTime::of(event),
-                 .selectionKeys = state.openSelection ? SelectionKeys{} : SelectionKeys::atPress(event),
+                 .selectionKeys = state.openSelection ? SelectionKeys{} : keys,
                  .dragsSelection = !inSelectMode && isPlainLeft && event.source.isMouse() && !isFinger(event) &&
                                    *kind == PressKind::tap && inSelection,
                  .startedInSelectMode = inSelectMode,
@@ -554,11 +553,30 @@ bool SongStrip::editsRow(const juce::MouseEvent& event)
     return true;
 }
 
+bool SongStrip::rotateDrag(const juce::MouseEvent& event)
+{
+    if (!held->selectionKeys.modifiedRotate() || held->drawsBlock || !state.block ||
+        !state.block->contains(slotOf(held->from)))
+        return false;
+    const auto delta = event.position - held->dragStart;
+    if (!held->firstWay)
+        held->firstWay = firstDirectionOf(delta);
+    if (!held->firstWay || held->firstWay == FirstDirection::upOrDown)
+        return false;
+
+    const auto box = cellBox(*state.block);
+    const int steps = rotationSteps(delta.x, ColumnBox::width, box.getWidth());
+    held->orderPreview = rotatedOrder(state.order, box, steps);
+    return true;
+}
+
 void SongStrip::drag(const juce::MouseEvent& event)
 {
     if (!held || held->source != event.source)
         return;
     held->hasLeft = held->hasLeft || !isOn(held->from, event.position);
+    if (rotateDrag(event))
+        return update();
     useKeys(event.mods);
     if (held->button == PressButton::right)
         return dragByRightButton(event);
@@ -602,7 +620,7 @@ void SongStrip::chooseByFirstWay(const juce::MouseEvent& event)
                 const auto end = repeats->end;
                 repeats->extend(std::min(partAt(event.position).place, mostOrderEntries - 1));
                 if (repeats->end != end)
-                    held->repeatPreview = previewRepeats(*repeats);
+                    held->orderPreview = previewRepeats(*repeats);
                 return;
             }
             auto& erase = std::get<EraseStroke>(*held->stroke);
@@ -1009,6 +1027,13 @@ void SongStrip::release(const juce::MouseEvent& event)
 {
     if (!held || held->source != event.source)
         return;
+    if (rotateDrag(event)) {
+        auto order = std::move(held->orderPreview);
+        letGo();
+        if (!order.empty())
+            onRotate(order);
+        return;
+    }
     // The release can be all that tells of a way.
     held->hasLeft = held->hasLeft || !isOn(held->from, event.position);
     if (held->kind == PressKind::editClick)
@@ -1229,7 +1254,7 @@ void SongStrip::showBox()
         return show(blockBetween(state.openSelection->from, state.openSelection->to), BlockFrame::Look::drawn);
     if (held && held->stroke && held->hasMoved) {
         const bool erasing = std::holds_alternative<EraseStroke>(*held->stroke);
-        const auto frame = strokeFrame(*held->stroke, static_cast<int>(held->repeatPreview.size()));
+        const auto frame = strokeFrame(*held->stroke, static_cast<int>(held->orderPreview.size()));
         if (!frame.isEmpty())
             return show(PatternBlock{{frame.getX(), frame.getRight() - 1}, frame.getY(), frame.getBottom() - 1},
                         erasing ? BlockFrame::Look::erased : BlockFrame::Look::repeated);
@@ -1366,8 +1391,8 @@ SlotFace SongStrip::slotFace(OrderSlot shownAt, OrderSlot slot) const
     auto pattern = patternIn(slot);
     if (changesNumber)
         pattern = patternWithNumber(held->number->number());
-    else if (held && slot.place < std::ssize(held->repeatPreview))
-        pattern = held->repeatPreview.at(static_cast<std::size_t>(slot.place)).at(slot.row);
+    else if (held && slot.place < std::ssize(held->orderPreview))
+        pattern = held->orderPreview.at(static_cast<std::size_t>(slot.place)).at(slot.row);
     if (pattern) {
         face.number = shownNumber(*pattern);
         if (const auto gradient = gradientOf(*pattern); gradient.isValid())

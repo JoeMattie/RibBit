@@ -84,6 +84,7 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
         return workspace.change(paintRepeats(from, lastPlace));
     });
     strip.previewRepeats = [this](const BoxRepeats& repeats) { return arranger.previewRepeats(repeats); };
+    strip.onRotate = whenUsable([this](const std::vector<Column>& order) { return arranger.rotate(order); });
     strip.onRepeatBox = whenUsable([this](const BoxRepeats& repeats) { return arranger.repeatBox(repeats); });
     strip.onEraseStroke = whenUsable([this](const EraseStroke& stroke) { return arranger.eraseStroke(stroke); });
     strip.onEraseRow = whenUsable([this](const songs::PatternBlock& row) { return arranger.eraseRow(row); });
@@ -386,8 +387,11 @@ void SongsArea::refreshButtons()
                                                                     : "Finish Clone or Select in the Note Grid first.";
     for (const auto& [action, button] : actionButtons)
         button->allowUnless(workspace.isHalfDone() ? finishFirst : arranger.whyNot(action));
-    if (onNumberButtonsChanged && (couldRaise != numberUp.isEnabled() || couldLower != numberDown.isEnabled()))
-        onNumberButtonsChanged();
+    const auto cells = arranger.selectedCells();
+    const bool couldRotate = std::exchange(rotationAvailable, cells && cells->bounds().getWidth() > 1);
+    if (onShelfButtonsChanged &&
+        (couldRaise != numberUp.isEnabled() || couldLower != numberDown.isEnabled() || couldRotate != rotationAvailable))
+        onShelfButtonsChanged();
 }
 
 void SongsArea::explainButtons()

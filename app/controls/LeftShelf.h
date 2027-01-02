@@ -49,6 +49,7 @@ public:
     void setPatternTarget(bool patterns);
     void refresh();
     void setNewAutomationButton(ToolButton& button) { hotkeys->newAutomation = &button; }
+    std::function<bool()> canRotatePatterns;
     std::function<void()> selectPatterns;
     std::function<void(int)> stepPattern;
     std::function<void(int)> changePatternNumber;

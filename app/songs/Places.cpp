@@ -18,6 +18,29 @@ bool PatternBlock::contains(OrderSlot slot) const
     return slot.place >= places.first && slot.place <= places.last && slot.row >= firstRow && slot.row <= lastRow;
 }
 
+std::vector<Column> rotatedOrder(const std::vector<Column>& order, CellSelection::Box box, int steps)
+{
+    auto preview = order;
+    if (box.getHeight() == rowCount) {
+        const auto first = preview.begin() + box.getX();
+        const int offset = (box.getWidth() - steps) % box.getWidth();
+        std::rotate(first, first + offset, first + box.getWidth());
+        return preview;
+    }
+    for (int place = box.getX(); place < box.getRight(); ++place) {
+        const int to = box.getX() + (place - box.getX() + steps + box.getWidth()) % box.getWidth();
+        auto& column = preview.at(static_cast<std::size_t>(to));
+        for (int row = box.getY(); row < box.getBottom(); ++row)
+            column.at(row) = order.at(static_cast<std::size_t>(place)).at(row);
+        // A blank column cannot be saved. Never close the gap by moving unselected patterns.
+        if (column.isEmpty()) {
+            preview.clear();
+            break;
+        }
+    }
+    return preview;
+}
+
 PatternBlock blockBetween(OrderSlot corner, OrderSlot opposite)
 {
     const auto [first, last] = std::minmax(corner.place, opposite.place);

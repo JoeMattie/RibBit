@@ -1,6 +1,7 @@
 #include "app.h"
 #include "Browser.h"
 #include "grid/GridArea.h"
+#include "songs/SongStrip.h"
 
 namespace {
 class BrowserSettings final : public juce::PropertySet {
@@ -56,11 +57,23 @@ extern "C" [[clang::export_name("restoreSettings")]] void restoreSettings(const 
     }
 }
 
+extern "C" [[clang::export_name("modifiedRotatePress")]] bool modifiedRotatePress()
+{
+    auto* target = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
+    if (auto* grid = dynamic_cast<iconsequence::GridArea*>(target))
+        return grid->hasModifiedRotatePress();
+    if (auto* strip = target ? target->findParentComponentOfClass<iconsequence::songs::SongStrip>() : nullptr)
+        return strip->hasModifiedRotatePress();
+    return false;
+}
+
 extern "C" [[clang::export_name("cancelGridPress")]] void cancelGridPress()
 {
     auto* target = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
     if (auto* grid = dynamic_cast<iconsequence::GridArea*>(target))
         grid->globalFocusChanged(nullptr);
+    else if (auto* strip = target ? target->findParentComponentOfClass<iconsequence::songs::SongStrip>() : nullptr)
+        strip->letGo();
 }
 
 extern "C" [[clang::export_name("changedSettings")]] const char* changedSettings()

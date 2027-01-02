@@ -45,6 +45,7 @@ public:
     void lookAndFeelChanged() override;
 
     std::function<bool()> isRotateOn;
+    bool hasModifiedRotatePress() const { return press && press->selectionKeys.modifiedRotate(); }
     std::function<void()> openAutomationGraph;
     std::function<bool()> deleteIfEditingPatterns;
     bool keyPressed(const juce::KeyPress&) override;

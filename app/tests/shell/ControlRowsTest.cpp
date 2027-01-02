@@ -6,6 +6,7 @@
 #include "core/edit/TrackLockCommands.h"
 #include "grid/AutomationGraph.h"
 #include "mixer/EffectShelf.h"
+#include "songs/ColumnBox.h"
 
 #include <map>
 
@@ -1778,8 +1779,94 @@ TEST_CASE("Group beside Play still selects the columns that Loop repeats")
     CHECK(rig.workspace.loopedPlaces() == PlaceRange{0, 1});
 }
 
-TEST_CASE("Rotate previews a right drag inside the box and commits one edit on release")
+TEST_CASE("Rotate waits for a modified click before changing cluster membership")
 {
+    for (const auto key : {juce::ModifierKeys::ctrlModifier, juce::ModifierKeys::commandModifier})
+        for (const auto side : {PatternSide::notes, PatternSide::automation}) {
+            RowsPage rig;
+            rig.workspace.showSide(side);
+            rig.workspace.select(SlotRect::spanning(rig.start, {1, 7}));
+            rig.clickButton("Rotate");
+            const auto before = rig.app.editor.song();
+            rig.window.changeKeys(key);
+            rig.pressSlot(rig.start);
+            CHECK(rig.workspace.selectedCells().contains(4, 1));
+            rig.releaseSlot(rig.start);
+            CHECK_FALSE(rig.workspace.selectedCells().contains(4, 1));
+            rig.clickSlot({4, 9});
+            CHECK(rig.workspace.selectedCells().contains(9, 4));
+            CHECK(rig.workspace.selectedCells().contains(5, 1));
+            rig.clickSlot({4, 9});
+            CHECK_FALSE(rig.workspace.selectedCells().contains(9, 4));
+            CHECK(rig.app.editor.song() == before);
+        }
+}
+
+TEST_CASE("Rotate moves pattern references within a box and plain drags redraw it")
+{
+    for (const auto key : {juce::ModifierKeys::ctrlModifier, juce::ModifierKeys::commandModifier}) {
+        RowsPage rig;
+        rig.openTwoColumns();
+        auto& strip = find<juce::Component>(rig.page, "Song");
+        const juce::Point<float> first{38, 22}, last{86, 22};
+        const auto drag = [&](auto from, auto to, bool cancel = false) {
+            rig.window.pressAt(strip, from, rig.time += 1000);
+            rig.window.dragTo(strip, to, rig.time += 100);
+            if (cancel) {
+                const auto slots = rig.all<songs::SlotBox>();
+                const auto target = std::ranges::find_if(slots, [](auto* slot) {
+                    return slot->isShowing() && slot->face().slot == OrderSlot{1, 0};
+                });
+                REQUIRE(target != slots.end());
+                CHECK((*target)->face().number == 0);
+                CHECK(rig.app.editor.song().order[1].at(0) == patternWithNumber(rowCount));
+                rig.type(juce::KeyPress::escapeKey);
+            }
+            rig.window.releaseAt(strip, to, rig.time += 100);
+            deliverMessages();
+        };
+        rig.window.changeKeys(juce::ModifierKeys::shiftModifier);
+        drag(first, last);
+        rig.window.changeKeys(0);
+        rig.clickButton("Rotate");
+        REQUIRE(find(rig.page, "Rotate").getToggleState());
+        const auto before = rig.app.editor.song();
+        drag(last, first);
+        REQUIRE(rig.app.editor.song() == before);
+        REQUIRE(find(rig.page, "Rotate").getToggleState());
+        rig.window.changeKeys(key);
+        drag(first, last, true);
+        CHECK(rig.app.editor.song() == before);
+        drag(first, last);
+        auto after = before;
+        std::swap(after.order[0].at(0), after.order[1].at(0));
+        CHECK(rig.app.editor.song() == after);
+        drag(last, first);
+        CHECK(rig.app.editor.song() == before);
+        rig.workspace.undo();
+        CHECK(rig.app.editor.song() == after);
+        rig.workspace.undo();
+        CHECK(rig.app.editor.song() == before);
+        rig.clickAt(strip, {42, 45});
+        const auto frames = rig.all<songs::BlockFrame>();
+        const auto frame = std::ranges::find_if(frames, [](auto* item) { return item->isShowing(); });
+        REQUIRE(frame != frames.end());
+        CHECK((*frame)->block().contains({0, 1}));
+        CHECK((*frame)->block().contains({1, 0}));
+        rig.clickAt(strip, {42, 45});
+        CHECK_FALSE((*frame)->block().contains({0, 1}));
+        CHECK((*frame)->block().contains({1, 0}));
+        CHECK(rig.app.editor.song() == before);
+    }
+}
+
+TEST_CASE("Rotate previews a horizontal drag inside the box and commits one edit on release")
+{
+    using Keys = juce::ModifierKeys;
+    int button = Keys::rightButtonModifier;
+    SUBCASE("right") {}
+    SUBCASE("Ctrl-left") { button = Keys::leftButtonModifier | Keys::ctrlModifier; }
+    SUBCASE("Command-left") { button = Keys::leftButtonModifier | Keys::commandModifier; }
     for (const auto size : sizes)
         for (const auto side : {PatternSide::notes, PatternSide::automation}) {
             CAPTURE(size.x);
@@ -1799,7 +1886,7 @@ TEST_CASE("Rotate previews a right drag inside the box and commits one edit on r
             REQUIRE(wrapped != before);
             rig.workspace.undo();
 
-            rig.window.button = juce::ModifierKeys::rightButtonModifier;
+            rig.window.button = button;
             rig.pressSlot(rig.start);
             rig.window.dragTo(rig.grid, rig.centreOf({1, 6}), rig.time += 100);
             rig.window.dragTo(rig.grid, rig.centreOf({1, 3}), rig.time += 100);

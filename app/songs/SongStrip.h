@@ -60,6 +60,10 @@ public:
     ~SongStrip() override;
 
     void show(const StripState&);
+    void letGo();
+    bool hasModifiedRotatePress() const { return held && held->selectionKeys.modifiedRotate(); }
+    std::function<bool()> isRotateOn;
+    std::function<bool(const std::vector<Column>&)> onRotate;
     void setSelectorColour(look::ColourName colour)
     {
         if (std::exchange(selectorColour, colour) != colour)
@@ -218,12 +222,13 @@ private:
         std::optional<NumberDrag> number; // Of the pattern, while this drag changes it
         bool drawsBlock = false;
         std::optional<RightStroke> stroke;
-        std::vector<Column> repeatPreview;
+        std::vector<Column> orderPreview;
 
         bool startsBoxDrag() const
         {
             return from.row && button == PressButton::left && source.isMouse() && !isLifted &&
-                   (startedInSelectMode || (selectionKeys.extend && (selectionKeys.add || kind == PressKind::tap)) ||
+                   (selectionKeys.rotateMode || startedInSelectMode ||
+                    (selectionKeys.extend && (selectionKeys.add || kind == PressKind::tap)) ||
                     keys.asked() == CopyOfPattern::withSameNumber);
         }
         bool copiesSlot() const { return from.row && button == PressButton::right && source.isMouse(); }
@@ -270,7 +275,7 @@ private:
     RowAction rowActionFor(const Part&) const;
     bool editsRow(const juce::MouseEvent&);
     void release(const juce::MouseEvent&);
-    void letGo();
+    bool rotateDrag(const juce::MouseEvent&);
     bool isReadyToLift(const juce::MouseEvent&);
     void chooseByFirstWay(const juce::MouseEvent&);
     void dragByRightButton(const juce::MouseEvent&);

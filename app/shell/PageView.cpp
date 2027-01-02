@@ -312,6 +312,8 @@ public:
                 gridView.setViewPosition(0, *graphScroll);
         };
         grid.isRotateOn = [this] { return shelf.selectionButtons().rotate.getToggleState(); };
+        songs.setRotateMode(grid.isRotateOn);
+        shelf.canRotatePatterns = [this] { return songs.canRotatePatterns(); };
         grid.openAutomationGraph = [this] {
             auto& mixerButton = controls.mixerButton();
             if (!mixerButton.graph.getToggleState())
@@ -324,7 +326,7 @@ public:
                 songs.deleteSelection();
             return true;
         };
-        songs.onNumberButtonsChanged = [this] { shelf.refresh(); };
+        songs.onShelfButtonsChanged = [this] { shelf.refresh(); };
         shelf.selectPatterns = [this] { songs.pressSelect(); };
         shelf.stepPattern = [this](int steps) { songs.moveSelector({.steps = steps}); };
         shelf.changePatternNumber = [this](int step) { songs.changePatternNumber(step); };
