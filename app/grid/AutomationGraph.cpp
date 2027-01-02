@@ -63,7 +63,7 @@ void makePath(Curve& curve, const Song& song, int place, std::span<const Slide> 
         }
         path.emplace_back(static_cast<float>(step), point.fraction);
     }
-    path.emplace_back(stepCount, path.back().y);
+    path.emplace_back(static_cast<float>(stepCount), path.back().y);
 }
 
 std::vector<Curve> curvesIn(const Song& song, int place, int row)
