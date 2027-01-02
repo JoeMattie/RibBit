@@ -28,6 +28,8 @@ WaveStroke::WaveStroke(juce::Point<float> start)
 void WaveStroke::goTo(juce::Point<float> place)
 {
     const auto next = inColumns(place);
+    if (next.x == last.x && (place.x < 0 || place.x > 1))
+        return;
     const auto from = static_cast<int>(std::ceil(std::min(last.x, next.x)));
     const auto to = static_cast<int>(std::floor(std::max(last.x, next.x)));
     for (int column = from; column <= to && next.x != last.x; ++column)
