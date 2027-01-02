@@ -1,4 +1,5 @@
 #include "ColumnBox.h"
+#include "../controls/CellOutline.h"
 #include "../patterns/GlassChip.h"
 #include "Chip.h"
 
@@ -312,9 +313,9 @@ BlockFrame::BlockFrame()
     setInterceptsMouseClicks(false, false);
 }
 
-void BlockFrame::show(const PatternBlock& block, Look look, look::ColourName colour)
+void BlockFrame::show(const PatternBlock& block, Look look, look::ColourName colour, std::optional<CellSelection> selection)
 {
-    if (shownLook != look || selectorColour != colour)
+    if (std::exchange(cells, std::move(selection)) != cells || shownLook != look || selectorColour != colour)
         repaint();
     shownLook = look;
     selectorColour = colour;
@@ -341,6 +342,14 @@ void BlockFrame::paint(juce::Graphics& g)
         }
         return look::colour::outline;
     };
+    if (cells && cells->hasGaps()) {
+        const auto bounds = [&](int place, int row) {
+            return juce::Rectangle<int>{(place - shown.places.first) * SlotBox::width,
+                                        (row - shown.firstRow) * SlotBox::height,
+                                        SlotBox::width, SlotBox::height}.toFloat();
+        };
+        return paintCellOutline(g, *cells, bounds, colour());
+    }
     paintFrame(g, getLocalBounds().toFloat(), 3.0f, colour());
 }
 

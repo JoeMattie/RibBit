@@ -1119,3 +1119,17 @@ TEST_CASE("a note offset in the last shuffled step gives playback and export the
     CHECK(loudestSample(std::span(played).first(onset)) == 0);
     CHECK(loudestSample(std::span(played).subspan(onset, 48)) > 0);
 }
+
+TEST_CASE("export trims the delay of the Through Zero setting heard on the first step")
+{
+    for (const bool enabled : {false, true}) {
+        CAPTURE(enabled);
+        Song song = heldNoteSong(150.0);
+        song.masterEffects[0] = Flanger{.throughZero = enabled};
+        const auto expected = renderedLeft(song, 48000);
+        song.masterEffects[0] = Flanger{.throughZero = !enabled};
+        song.patterns[0].automation[{0, 0}].changes = {
+            {"master.effect.1.flanger.through_zero", enabled ? "on" : "off"}};
+        CHECK(std::ranges::equal(renderedLeft(song, 48000), expected));
+    }
+}

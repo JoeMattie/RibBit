@@ -9,6 +9,15 @@ using test::FoldersRig;
 using test::soundCalled;
 using test::valueOf;
 
+TEST_CASE("the list waits for the first read before offering Custom 1 as an empty folder")
+{
+    test::SoundsRig rig;
+    REQUIRE_FALSE(rig.own->save({soundCalled("Air")}).ok());
+    CHECK(rig.own->folders().empty());
+    rig.settle();
+    CHECK(rig.own->folders() == std::vector<std::string>{""});
+}
+
 TEST_CASE("a new folder is in the list at once, and still there after a restart when it is empty")
 {
     FoldersRig rig;
@@ -77,6 +86,20 @@ TEST_CASE("a folder called Custom 1 on the disk is part of Custom 1, and none of
     CHECK(rig.asked.empty());
 }
 
+TEST_CASE("renaming a sound in a handmade Custom 1 folder keeps it in that folder")
+{
+    FoldersRig rig;
+    const auto folder = rig.folderOnDisk("Custom 1");
+    rig.putSoundInto(folder, "Air", 0.5);
+    rig.restart();
+    REQUIRE(rig.own->rename({"Air"}, "Wind"));
+    rig.settle();
+    REQUIRE(rig.files().size() == 1);
+    CHECK(rig.files()[0].getParentDirectory() == folder);
+    rig.restart();
+    CHECK(rig.shownSounds() == "Custom 1/Wind");
+}
+
 TEST_CASE("folders with one name in two places are one in the list, and new things go into the last place")
 {
     FoldersRig rig;
@@ -93,6 +116,16 @@ TEST_CASE("folders with one name in two places are one in the list, and new thin
     rig.settle();
     CHECK(inDocuments.getChildFile("Bass").isDirectory());
     CHECK_FALSE(rig.folderOnDisk("Bass").exists());
+    CHECK(rig.asked.empty());
+}
+
+TEST_CASE("New folder shows the sounds already in a folder made outside the app")
+{
+    FoldersRig rig;
+    rig.putSoundInto(rig.folderOnDisk("Drums"), "Kick", 0.5);
+    REQUIRE(rig.own->makeFolder("Drums"));
+    rig.settle();
+    CHECK(rig.shownSounds() == "Drums/Kick");
     CHECK(rig.asked.empty());
 }
 

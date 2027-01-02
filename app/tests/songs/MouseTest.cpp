@@ -21,6 +21,11 @@ using Mods = juce::ModifierKeys;
 namespace {
 constexpr int left = Mods::leftButtonModifier, middle = Mods::middleButtonModifier, right = Mods::rightButtonModifier;
 constexpr int withCtrl = left | Mods::ctrlModifier;
+#if JUCE_MAC
+constexpr int cloneClicks[]{middle, withCtrl};
+#else
+constexpr int cloneClicks[]{middle};
+#endif
 constexpr int none = -1;
 
 // What is going on while the mouse does something.
@@ -318,9 +323,9 @@ TEST_CASE("a right click on an empty slot puts a copy of the pattern with the fr
     });
 }
 
-TEST_CASE("middle and Ctrl-left clone patterns on release and edits stay with the clone")
+TEST_CASE("clone clicks copy patterns on release and edits stay with the clone")
 {
-    for (const int button : {middle, withCtrl})
+    for (const int button : cloneClicks)
         for (const bool reverse : {false, true}) {
             MouseRig rig(songWithRoomIn(3));
             const OrderSlot target{0, reverse ? 3 : 1};
@@ -346,9 +351,9 @@ TEST_CASE("middle and Ctrl-left clone patterns on release and edits stay with th
         }
 }
 
-TEST_CASE("middle and Ctrl-left can turn a linked repeat into an independent pattern")
+TEST_CASE("clone clicks can turn a linked repeat into an independent pattern")
 {
-    for (const int button : {middle, withCtrl}) {
+    for (const int button : cloneClicks) {
         MouseRig rig(Columns{{0, 5}, {4, 5}, {8}});
         const OrderSlot target{0, 1};
         const auto before = rig.app.editor.snapshot();
@@ -2908,7 +2913,7 @@ TEST_CASE("a right drag behind the last column is not a right click")
     CHECK_FALSE(rig.app.editor.canRedo());
 }
 
-TEST_CASE("Ctrl-click clones into an empty slot and dragging within it places nothing")
+TEST_CASE("Ctrl-drag clones into an empty slot and dragging within it places nothing")
 {
     const Columns columns{{0, 1}, {4, 5}, {8}};
     const OrderSlot empty{2, 2};
@@ -2930,8 +2935,9 @@ TEST_CASE("Ctrl-click clones into an empty slot and dragging within it places no
         rig.mouse.release();
         rig.mouse.held = Mods{left};
         rig.deliverChanges();
-        CHECK(rig.order() == "00/01 04/05 08/--/02");
-        CHECK(rig.app.editor.canUndo());
+        const bool clones = !Mods{withCtrl}.isCommandDown();
+        CHECK(rig.order() == (clones ? "00/01 04/05 08/--/02" : "00/01 04/05 08"));
+        CHECK(rig.app.editor.canUndo() == clones);
     }
     {
         MouseRig rig(columns);

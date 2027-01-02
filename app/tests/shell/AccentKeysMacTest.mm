@@ -28,6 +28,7 @@ constexpr unsigned short keyOfLeftBracket = 0x21;
 constexpr unsigned short keyOfBackslash = 0x2a;
 constexpr unsigned short keyOfGrave = 0x32; // Left of Z on a European keyboard.
 constexpr unsigned short keyOfX = 0x07;
+constexpr unsigned short keyOfTab = 0x30;
 constexpr unsigned short keyOfSpace = 0x31;
 constexpr unsigned short keyOfEscape = 0x35;
 constexpr unsigned short keyOfCmd = 0x37;
@@ -317,6 +318,10 @@ TEST_CASE("on a Mac, the window uses up the repeats that nothing else uses, or t
             now.event = keyEvent(NSEventTypeKeyDown, keyOfX, @"x", 0, isRepeat);
             CHECK(window.keyPressed(juce::KeyPress{'x'}) == isRepeat);
         }
+        now.event = keyEvent(NSEventTypeKeyDown, keyOfTab, @"\t", 0, true);
+        CHECK_FALSE(window.keyPressed(juce::KeyPress{juce::KeyPress::tabKey}));
+        now.event = keyEvent(NSEventTypeKeyDown, keyOfTab, @"\t", NSEventModifierFlagShift, true);
+        CHECK_FALSE(window.keyPressed(juce::KeyPress{juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0}));
     }
 }
 

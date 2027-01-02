@@ -422,3 +422,12 @@ TEST_CASE("chorus in WhenNeeded stays null until makeRoomFor allocates it, and s
     CHECK(chainLeft == direct.left);
     CHECK(chainRight == direct.right);
 }
+
+TEST_CASE("Chorus Clean bass leaves both dry channels untouched")
+{
+    const Sound left = sineWave(60, 0.2);
+    const Sound right(left.size());
+    const auto out = runStereo(left, right, Settings{.cleanBass = {150}, .mix = {0}});
+    CHECK(out.left == left);
+    CHECK(out.right == right);
+}

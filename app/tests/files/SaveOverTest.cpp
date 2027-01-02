@@ -418,3 +418,64 @@ TEST_CASE("when the file of a sound is gone, the button Save offers to save it a
     CHECK(rig.valueOnDisk() == valueOf(soundCalled("", 0.75)));
     CHECK(ear.message == juce::String::fromUTF8("Saved “Bass” in Custom 1."));
 }
+
+TEST_CASE("a failed Save keeps a replacement that could not be written")
+{
+    BassRig rig;
+    const auto before = rig.bass.loadFileAsString();
+    rig.theDisk.insteadOfMakeFile = [](const auto&) { return std::optional{DiskResult::full}; };
+    const auto replacement = soundCalled("Bass", 0.5);
+    REQUIRE(rig.replace({replacement}));
+    rig.settle();
+    REQUIRE(rig.inList().sound == replacement);
+    REQUIRE_FALSE(rig.own->areFinished());
+
+    const auto answer = rig.saveOver(0.75);
+    REQUIRE(answer);
+    CHECK(answer->end == SavedOver::End::failed);
+    CHECK(rig.bass.loadFileAsString() == before);
+    CHECK(rig.inList().sound == replacement);
+    CHECK_FALSE(rig.own->areFinished());
+}
+
+TEST_CASE("Retry on close writes the unsaved replacement after two queued Saves")
+{
+    BassRig rig;
+    const auto original = rig.bass.loadFileAsString();
+    rig.theDisk.insteadOfMakeFile = [](const auto&) { return std::optional{DiskResult::full}; };
+    const auto replacement = soundCalled("Bass", 0.5);
+    REQUIRE(rig.replace({replacement}));
+    rig.settle();
+    REQUIRE_FALSE(rig.own->areFinished());
+    auto expected = SavedOver::End::failed;
+    SUBCASE("the drive stays full") {}
+    SUBCASE("the file cannot be checked")
+    {
+        rig.theDisk.beforeChecksum = [name = pathTo(rig.bass).filename()](const auto& path) {
+            return path.filename() == name ? std::optional{DiskResult::notAllowed} : std::nullopt;
+        };
+        expected = SavedOver::End::refused;
+    }
+    std::vector<SavedOver::End> ends;
+    for (const auto value : {0.6, 0.75})
+        rig.own->saveOver(rig.inList().number, {soundCalled("Bass", value)},
+                          [&](const SavedOver& answer) { ends.push_back(answer.end); });
+    rig.settle();
+    CHECK(ends == std::vector{expected, expected});
+    CHECK(rig.inList().sound == replacement);
+    CHECK(rig.bass.loadFileAsString() == original);
+
+    rig.asked.clear();
+    std::optional<bool> mayClose;
+    rig.own->finish([&](bool may) { mayClose = may; });
+    rig.settle();
+    REQUIRE(rig.asked.size() == 1);
+    rig.theDisk.beforeChecksum = nullptr;
+    rig.theDisk.insteadOfMakeFile = nullptr;
+    rig.asked.back().second.at(0)();
+    rig.settle();
+    REQUIRE(mayClose == true);
+    rig.restart();
+    REQUIRE(rig.names() == "Bass");
+    CHECK(valueOf(rig.inList().sound) == valueOf(replacement));
+}

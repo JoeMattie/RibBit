@@ -469,6 +469,85 @@ TEST_CASE("Escape brings back a setting of the song exactly, and before the firs
     }
 }
 
+TEST_CASE("rejected or erased volume digits leave the song at its resting value")
+{
+    PlayingMixer rig;
+    rig.playTo(5.5);
+    auto& number = rig.number("Track 3");
+    number.showEditor();
+    auto* editor = number.getCurrentTextEditor();
+    REQUIRE(editor != nullptr);
+    SUBCASE("rejected character after the displayed number")
+    {
+        editor->moveCaretToEnd(false);
+        editor->insertTextAtCaret("x");
+    }
+    SUBCASE("empty field") { editor->deleteBackwards(false); }
+    number.hideEditor(false);
+    CHECK(rig.track(2) == 80);
+}
+
+TEST_CASE("rejected text preserves the selected volume digit when Return closes the editor")
+{
+    PlayingMixer rig;
+    rig.playTo(5.5);
+    auto& number = rig.number("Track 3");
+    number.showEditor();
+    auto* editor = number.getCurrentTextEditor();
+    REQUIRE(editor != nullptr);
+    REQUIRE(editor->getText() == "40");
+    editor->setHighlightedRegion({1, 2});
+    int expected = 80;
+    SUBCASE("rejected replacement")
+    {
+        editor->insertTextAtCaret("x");
+        CHECK(editor->getText() == "40");
+    }
+    SUBCASE("valid replacement")
+    {
+        editor->insertTextAtCaret("7");
+        expected = 47;
+    }
+    SUBCASE("intentional deletion")
+    {
+        editor->deleteBackwards(false);
+        expected = 4;
+    }
+    editor->keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+    deliverMessages();
+    CHECK_FALSE(number.isBeingEdited());
+    CHECK(rig.track(2) == expected);
+}
+
+TEST_CASE("a volume number commits once on Return and yields to a new value while open")
+{
+    MixerRig rig;
+    auto& number = rig.number("Track 3");
+    auto& strip = *number.findParentComponentOfClass<mixer::VolumeControl>();
+    int commits = 0;
+    strip.onType = [&](Volume) { ++commits; };
+    strip.beforeMove = [] {};
+    strip.ownVolume = [] { return Volume{80}; };
+    strip.show(Volume{40});
+    number.showEditor();
+    auto* editor = number.getCurrentTextEditor();
+    REQUIRE(editor != nullptr);
+    SUBCASE("Return")
+    {
+        editor->insertTextAtCaret("55");
+        editor->keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        deliverMessages();
+        CHECK(commits == 1);
+    }
+    SUBCASE("the value changed elsewhere")
+    {
+        editor->insertTextAtCaret("40");
+        strip.show(Volume{60});
+        CHECK(commits == 0);
+        CHECK(number.getText() == "60");
+    }
+}
+
 TEST_CASE("a typed volume is simply that number, also the one on the screen")
 {
     const std::vector<std::pair<juce::String, int>> cases{{"55", 55}, {"40", 40}, {"80", 80}, {"", 20}};

@@ -3,15 +3,18 @@
 #include "core/playback/Sequencer.h"
 #include "core/playback/Timing.h"
 #include "export/render/HeardSong.h"
-#include "synth/instruments/ControlTable.h"
+#include "synth/engine/HeardSettings.h"
+#include "synth/engine/PlayableSong.h"
 #include "synth/voices/NoteLoudness.h"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <tuple>
 #include <utility>
 #include <variant>
@@ -41,14 +44,10 @@ std::set<int> pitchesOf(const Note& note)
 /// Turns what the sequencer tells the tracks into notes with an end.
 class NoteCollector {
 public:
-    explicit NoteCollector(const Song& song) : tempo(song.tempo)
-    {
-        sounds.reserve(song.instruments.size());
-        for (const Instrument& instrument : song.instruments)
-            sounds.emplace_back(instrument);
-    }
+    explicit NoteCollector(Tempo tempoToUse) : tempo(tempoToUse) {}
 
-    void start(int track, const Note& note, std::int64_t tick, std::int64_t stepEnd)
+    void start(int track, const Note& note, std::int64_t tick, std::int64_t stepEnd,
+        std::span<const InstrumentSound> sounds)
     {
         auto& held = heldOn.at(static_cast<std::size_t>(track));
         const auto indexOf = [](InstrumentNumber instrument) {
@@ -124,7 +123,6 @@ private:
     }
 
     Tempo tempo;
-    std::vector<InstrumentSound> sounds;
     std::array<std::optional<Held>, trackCount> heldOn;
     std::map<std::pair<int, int>, std::vector<MidiNote>> written; ///< By track and instrument number.
 };
@@ -141,13 +139,19 @@ MidiNotes midiNotesOf(const Song& song)
     sequencer.play(startOfSong(song));
 
     const auto silent = alwaysSilentTracks(song);
-    NoteCollector notes(song);
+    const PlayableSong playable(std::make_shared<const Song>(song));
+    std::optional<HeardSettings> heard;
+    if (!playable.automation().isEmpty())
+        heard.emplace().follow(playable);
+    NoteCollector notes(song.tempo);
     MidiNotes result;
     std::vector<NoteEvent> events;
     while (true) {
         events.clear();
         sequencer.render(song, 1, events);
         const bool playing = sequencer.state() == PlayState::playing;
+        if (playing && heard)
+            heard->beginStep(playable, sequencer);
         const auto rest = playing ? static_cast<int>(sequencer.framesLeftInStep(song)) : 0;
         const auto onBoundary = events.size();
         sequencer.render(song, rest, events);
@@ -158,9 +162,12 @@ MidiNotes midiNotesOf(const Song& song)
                 continue;
             const int frame = i < onBoundary ? 0 : 1 + event.frame;
             const auto tick = result.end + (frame + framesPerTick / 2) / framesPerTick;
-            if (const auto* start = std::get_if<NoteStart>(&event.action))
-                notes.start(event.track, start->note, tick, stepEnd);
-            else
+            if (const auto* start = std::get_if<NoteStart>(&event.action)) {
+                if (heard && playing)
+                    heard->slide(playable, sequencer, sequencer.ticksInColumn(song, 1 + rest - frame));
+                const auto sounds = heard ? heard->instruments() : playable.instruments();
+                notes.start(event.track, start->note, tick, stepEnd, sounds);
+            } else
                 notes.release(event.track, tick);
         }
         if (!playing)

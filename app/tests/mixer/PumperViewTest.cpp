@@ -106,6 +106,14 @@ void keepToLookAt(juce::Component& component, const juce::String& name)
 }
 } // namespace
 
+TEST_CASE("Pumper Shift explains how Reverse changes the timing without a Sidechain")
+{
+    PumperRig rig;
+    const auto help = rig.setting(4, "Shift", "Pumper").getTooltip();
+    CHECK(help.contains("Reverse"));
+    CHECK(help.contains("Sidechain"));
+}
+
 TEST_CASE("Dolphin Jumper keeps its 532x150 width, opens the own-curve large view from its screen, and preserves wayBack >= 32 px")
 {
     PumperRig rig;

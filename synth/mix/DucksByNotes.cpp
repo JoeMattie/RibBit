@@ -36,15 +36,18 @@ void DucksByNotes::beginBlock(const Sidechains& sidechains, int track, double ro
     hadTheirs = stepsOn < std::numeric_limits<decltype(hadTheirs)>::digits ? hadTheirs >> stepsOn : 0;
 
     const auto index = static_cast<std::size_t>(track - 1);
-    const bool hadItsDuck = (std::exchange(hadTheirs, hadTheirs & ~std::uint64_t{1}) & 1) != 0;
-    if (notes.begin.test(index) && !hadItsDuck)
-        wait(now);
+    if (notes.begin.test(index)) {
+        if ((hadTheirs & 1) == 0)
+            wait(now + notes.frame[index] * perFrame);
+        hadTheirs &= ~std::uint64_t{1};
+    }
     comingCount = comingTaken = 0;
     std::uint64_t bit = 1;
     for (const StepAhead& ahead : notes.ahead.first(std::min(notes.ahead.size(), coming.size()))) {
-        bit <<= 1;
+        if (!ahead.current)
+            bit <<= 1;
         if (ahead.notes.test(index) && (hadTheirs & bit) == 0)
-            coming[comingCount++] = {now + static_cast<double>(ahead.framesUntil) * perFrame, bit};
+            coming[comingCount++] = {now + static_cast<double>(ahead.framesUntil + ahead.offsets[index]) * perFrame, bit};
     }
 }
 
@@ -77,6 +80,7 @@ std::optional<double> DucksByNotes::shareOfRound(const PumperDuck& duck) const
 void DucksByNotes::startAfresh()
 {
     waitingCount = comingCount = comingTaken = 0;
+    hadTheirs = 0;
     since.reset();
 }
 

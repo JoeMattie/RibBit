@@ -67,8 +67,8 @@ public:
     /// Release all held reverbs and stutters.
     void endFreezes();
 
-    /// Ends all changes. Call follow() before anything is played.
-    void forgetChanges();
+    /// Keeps hand holds. Call follow() before anything is played.
+    void forgetChangesOfNotes();
 
     std::span<const InstrumentSound> instruments() const { return sounds; }
 
@@ -117,7 +117,6 @@ private:
     static Patterns patternsAfter(
         const PlayableSong& song, const Sequencer& sequencer, const Sequencer::StepAfter& after);
     void show(std::size_t control);
-    void forgetChangesOfNotes();
     void end(std::size_t control);
     void endByHand(std::size_t control);
     void takeOver(const PlayableSong& song);

@@ -48,7 +48,7 @@ public:
     using OwnPresetsOf<Content>::changes;
 
     const std::vector<OwnPreset>& all() const override { return list.all(); }
-    std::vector<std::string> folders() const override { return list.folders(); }
+    std::vector<std::string> folders() const override { return isRead ? list.folders() : std::vector<std::string>{}; }
     // These are refused until the list has been read, which takes a moment after the start.
     Status makeFolder(const std::string& name) override;
     Status renameFolder(const std::string& folder, const std::string& newName) override;
@@ -115,7 +115,7 @@ private:
     void removeEmptyFolder(const std::string& folder, const Together&);
     void showWritten(const OwnPreset&, const Saved&);
     void takeBack(const OwnPreset& before);
-    void rememberEnd(OwnPresetNumber, const SaveEnd&);
+    void rememberEnd(const OwnPreset&, const SaveEnd&);
     bool isNotSaved(OwnPresetNumber) const;
     void renameFile(const OwnPresetId&, const OwnPreset& renamed);
     OwnPresetNumber numberForLateRename(const OwnPreset& renamed);
@@ -132,7 +132,7 @@ private:
 
     // A sound whose last save did not end well, or not yet.
     struct NotSaved {
-        OwnPresetNumber sound;
+        OwnPreset preset;
         SaveEnd end;
     };
 

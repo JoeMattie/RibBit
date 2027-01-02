@@ -593,8 +593,8 @@ void ChorusEffect::processChunk(const TrackBlocks& tracks,
                     warm.clear();
                 }
 
-                const float chorusedL = keptBass + k.dryGain * feedL + k.wetGain * wetL;
-                const float chorusedR = keptBass + k.dryGain * feedR + k.wetGain * wetR;
+                const float chorusedL = k.dryGain * inL + k.wetGain * (keptBass + wetL);
+                const float chorusedR = k.dryGain * inR + k.wetGain * (keptBass + wetR);
 
                 if (amount >= 1.0f) {
                     blockL[idx] = chorusedL;

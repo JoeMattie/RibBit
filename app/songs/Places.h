@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/CellSelection.h"
 #include "core/model/Column.h"
 
 namespace iconsequence::songs {
@@ -22,6 +23,17 @@ struct PatternBlock {
     bool contains(OrderSlot) const;
     friend bool operator==(const PatternBlock&, const PatternBlock&) = default;
 };
+inline CellSelection::Box cellBox(const PatternBlock& block)
+{
+    return {block.places.first, block.firstRow, block.places.last - block.places.first + 1,
+            block.lastRow - block.firstRow + 1};
+}
+
+inline PatternBlock patternBlock(CellSelection::Box box)
+{
+    return {{box.getX(), box.getRight() - 1}, box.getY(), box.getBottom() - 1};
+}
+
 PatternBlock blockBetween(OrderSlot corner, OrderSlot opposite);
 
 // Its patterns, from the last column to the first. In this order, taking one out leaves the places of the others.

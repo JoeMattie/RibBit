@@ -50,7 +50,11 @@ public:
     {
         const auto isOpen = getToggleState();
         const auto fill = isOpen ? look::colour::active : (shown->isOn ? look::colour::control : look::colour::panel);
-        getLookAndFeel().drawButtonBackground(g, *this, fill, isHovered, isPressed);
+        if (shown->isInNote && hasKeyboardFocus(false))
+            look::drawButtonBody(g, *this, getLocalBounds().reduced(synthpage::focusInsetInNote), fill,
+                                 look::colour::outline, isHovered, isPressed);
+        else
+            getLookAndFeel().drawButtonBackground(g, *this, fill, isHovered, isPressed);
         if (shown->isInNote)
             look::drawInNote(g, getLocalBounds());
         const auto ink = isOpen ? look::colour::textOnActive : (shown->isOn ? look::colour::text : look::colour::textQuiet);
@@ -95,7 +99,7 @@ public:
         setEnabled(!sound.isEmptySlot() && !isFirst);
         setToggleState(isOn, juce::dontSendNotification);
         setButtonText(juce::String(sound.oscillator() + 1) + (isOn ? " is on" : " is off"));
-        setTitle(nameOfOscillator(sound.oscillator()) + " on");
+        setTitle(nameOfOscillator(sound.oscillator()));
         setTooltip(isFirst ? "The first oscillator is always on"
                            : "Switches this oscillator on and off. It keeps its settings while it is off.");
         repaint();
@@ -124,10 +128,12 @@ OscillatorChoice::OscillatorChoice(OpenInstrument& openInstrument)
         button->rightClick.action = [this, oscillator] { return takeOutOfNote(oscillator); };
         addAndMakeVisible(button);
     }
+    onOff->setToggleable(true);
     onOff->onClick = [this] {
         onLeave();
         const auto oscillator = instrument.oscillator();
         instrument.switchOscillator(oscillator, !instrument.isOscillatorOn(oscillator));
+        onOff->refresh(instrument); // An accessibility toggle changes the lamp before Write can refuse it.
     };
     solo.setToggleable(true); // For screen readers.
     solo.setTooltip("You hear only the open oscillator of this instrument, for as long as its controls are in view. "

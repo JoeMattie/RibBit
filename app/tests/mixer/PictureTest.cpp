@@ -1808,6 +1808,9 @@ TEST_CASE("the sign of a silent track can be read in every window")
     picture("one-muted");
 
     auto& sign = test::find<mixer::SilentSign>(page, "Track 2 is muted.");
+    auto& write = test::find<juce::Button>(page, "Write on track 2");
+    auto* strip = sign.getParentComponent();
+    CHECK(strip->getComponentAt(sign.getX(), sign.getY() + sign.getHeight() / 2) == &write);
     const auto loudspeaker = sign.getLocalBounds().withTrimmedRight(sign.getWidth() / 2);
     const auto cross = sign.getLocalBounds().withTrimmedLeft(sign.getWidth() * 2 / 3);
     for (const auto& size : windowSizes) {

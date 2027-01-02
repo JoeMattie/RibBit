@@ -11,10 +11,11 @@
 namespace iconsequence {
 
 /// When the notes of each track begin, for the pumpers that listen to one and for distortion pedals in Shoot mode. It
-/// is for one block, in which no note begins after the first frame.
+/// is for one block.
 struct SidechainNotes {
-    /// The tracks on which a note begins with the first frame, of the song or by hand, also when nobody hears it.
+    /// Notes of the song or played by hand, also when nobody hears them.
     std::bitset<trackCount> begin;
+    std::array<int, trackCount> frame{};
     /// Velocity (1 to 127) of a non-glide note starting on the first frame of each track, or 0 when none starts.
     std::array<std::uint8_t, trackCount> velocity{};
     bool onBus = false; ///< Every velocity launches on the same mixed signal.

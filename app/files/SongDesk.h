@@ -209,7 +209,7 @@ private:
         std::optional<int> selectedRow = std::nullopt; // Without one, the whole first column is selected.
         AskToSave askToSave = questions::saveChanges;
         bool comesIntoView = false; // Else it stays aside when it is for the song that is not in view.
-        bool closesSongWindow = false;
+        bool isNewFromFile = false;
         Then tellMore = {}; // Once the song is there.
     };
     // Where a file goes, and what the person agreed to replace there.
@@ -281,6 +281,7 @@ private:
     struct OpenSong {
         juce::File toldFile = {};  // Whose title the keeper has heard.
         FileOnItsWay opening = {}; // No file when none is on its way into it.
+        bool isNewFromFile = false;
         bool savingLosesParts = false;
         int savesAsRunning = 0;
         FileOnItsWay savingAs = {};      // Where the last one of them goes.

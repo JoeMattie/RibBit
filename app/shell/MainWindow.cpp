@@ -16,6 +16,8 @@ bool closesOnlyByWindow([[maybe_unused]] const juce::KeyPress& key)
 {
 #if JUCE_MAC
     return key == juce::KeyPress{'w', juce::ModifierKeys::commandModifier, 0};
+#elif JUCE_WINDOWS
+    return key == juce::KeyPress{'q', juce::ModifierKeys::commandModifier, 0};
 #else
     return false;
 #endif
@@ -71,7 +73,7 @@ void MainWindow::PageShape::checkBounds(juce::Rectangle<int>& bounds, const juce
 /// so while the key is held.
 bool MainWindow::keyPressed(const juce::KeyPress& key)
 {
-    if (isRepeatOfHeldKey().value_or(false))
+    if (!key.isKeyCode(juce::KeyPress::tabKey) && isRepeatOfHeldKey().value_or(false))
         return true;
     if (!closesOnlyByWindow(key))
         return false;

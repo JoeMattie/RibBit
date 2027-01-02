@@ -316,6 +316,18 @@ TEST_CASE("an oscillator takes over the drawn wave of the other one, or that the
         }
 }
 
+TEST_CASE("returning to an instrument opens the first oscillator even after a short visit to another instrument")
+{
+    ChoiceRig rig;
+    rig.open(2);
+    rig.instrument.addCopy();
+    rig.settle();
+    REQUIRE(rig.number(1).getToggleState());
+    rig.instrument.open(1);
+    rig.settle();
+    CHECK(rig.number(1).getToggleState());
+}
+
 TEST_CASE("another sound opens with its first oscillator")
 {
     ChoiceRig rig;
@@ -552,4 +564,38 @@ TEST_CASE("Solo stands between the switch and Copy from..., and a finger can hit
         CHECK(button->getHeight() >= look::size::touchTarget);
         CHECK(button->getHeight() == rig.solo().getHeight());
     }
+}
+
+TEST_CASE("the oscillator switch tells a screen reader whether the open oscillator is on")
+{
+    ChoiceRig rig;
+    rig.open(2);
+    const auto reader = static_cast<juce::Component&>(rig.onOff()).createAccessibilityHandler();
+    REQUIRE(reader != nullptr);
+    CHECK(reader->getTitle() == "Oscillator 2");
+    CHECK(reader->getCurrentState().isCheckable());
+    CHECK_FALSE(reader->getCurrentState().isChecked());
+    rig.switchIt();
+    CHECK(reader->getCurrentState().isChecked());
+}
+
+TEST_CASE("Write refuses an accessibility toggle without changing the oscillator lamp or checked state")
+{
+    ArmedChoiceRig rig;
+    auto& button = rig.onOff();
+    const auto reader = static_cast<juce::Component&>(button).createAccessibilityHandler();
+    REQUIRE(reader != nullptr);
+    REQUIRE(rig.instrument.isOscillatorOn(1));
+    const auto before = rig.app.editor.song();
+    const auto lamp = [&] {
+        const auto image = button.createComponentSnapshot(button.getLocalBounds());
+        return image.getPixelAt(image.getWidth() / 2, juce::roundToInt(image.getHeight() * 0.68));
+    };
+    const auto lit = lamp();
+    REQUIRE(reader->getActions().invoke(juce::AccessibilityActionType::toggle));
+    CHECK(rig.app.editor.song() == before);
+    CHECK(rig.instrument.isOscillatorOn(1));
+    CHECK(button.getToggleState());
+    CHECK(reader->getCurrentState().isChecked());
+    CHECK(lamp() == lit);
 }

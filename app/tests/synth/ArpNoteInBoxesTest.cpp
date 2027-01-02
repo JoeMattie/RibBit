@@ -176,6 +176,34 @@ TEST_CASE("a pitch further away than the box turns stays until somebody turns it
     CHECK(rig.chordAt(otherArpSlot).at(2) == 23);
 }
 
+TEST_CASE("Escape restores an arp pitch in another column during recording")
+{
+    BoxesRig rig;
+    rig.openTwoColumns();
+    REQUIRE(rig.app.editor.apply(setSlot(1, arpSlot, Note{.pitch = Pitch{67}, .arp = arpOf(majorChord)})).ok());
+    REQUIRE(rig.app.editor.apply(setSlot(1, otherArpSlot, Note{.pitch = Pitch{60}, .arp = arpOf(wideChord)})).ok());
+    rig.app.toggles.set(Toggle::velocityChangesSelection, true);
+    auto& workspace = rig.app.workspace;
+    workspace.setWriting(true);
+    workspace.setRecordOn(true);
+    workspace.togglePlay();
+    rig.run(2400);
+    workspace.hearSteps();
+    workspace.turnTo(1);
+    workspace.select(SlotRect::spanning(arpSlot, otherArpSlot));
+    rig.settle();
+    REQUIRE(workspace.isRecording());
+    REQUIRE(workspace.chosenArpNote());
+    ControlTurn turn{rig.instrument, controlInfo(Control::arpeggio2)};
+    turn.dragBy(0.2);
+    REQUIRE(rig.chordAt(arpSlot) != arpOf(majorChord));
+    REQUIRE(rig.chordAt(otherArpSlot).at(1) == rig.chordAt(arpSlot).at(1));
+    turn.takeBack();
+    CHECK(workspace.isRecording());
+    CHECK(rig.chordAt(otherArpSlot) == arpOf(wideChord));
+    CHECK(rig.chordAt(arpSlot) == arpOf(majorChord));
+}
+
 TEST_CASE("selected arp notes change together when the toggle for velocity says so, and Escape brings each back")
 {
     BoxesRig rig;
@@ -498,4 +526,63 @@ TEST_CASE("nobody can type into a box while it shows a chord that is held")
     typeKey(box, juce::KeyPress{juce::KeyPress::returnKey});
     CHECK(box.isTyping());
     rig.checkSoundIsAsBefore();
+}
+
+TEST_CASE("typing the displayed arp pitch applies it to the other selected notes")
+{
+    BoxesRig rig;
+    rig.app.toggles.set(Toggle::velocityChangesSelection, true);
+    rig.app.workspace.select(SlotRect::spanning(arpSlot, plainSlot));
+    rig.settle();
+    const auto before = rig.app.editor.song();
+    rig.typeInto("arpeggio_2", "4");
+    CHECK(rig.chordAt(otherArpSlot).at(1) == 4);
+    CHECK(rig.chordAt(arpSlot) == arpOf(majorChord));
+    CHECK_FALSE(rig.noteAt(plainSlot).arp);
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == before);
+}
+
+TEST_CASE("Return applies a retyped formatted arp pitch to the selection")
+{
+    BoxesRig rig;
+    rig.app.toggles.set(Toggle::velocityChangesSelection, true);
+    rig.app.workspace.select(SlotRect::spanning(arpSlot, plainSlot));
+    rig.settle();
+    const auto before = rig.app.editor.song();
+    const auto steps = undoStepsIn(rig.app.editor);
+    auto& tile = *rig.tile("arpeggio_2");
+    tile.startTyping();
+    auto& field = test::find<juce::TextEditor>(tile, tile.getTitle());
+    REQUIRE(field.getText() == "+4 st");
+
+    SUBCASE("retype the selected text")
+    {
+        field.insertTextAtCaret("+4 st");
+        field.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle();
+        CHECK(rig.chordAt(arpSlot).at(1) == 4);
+        CHECK(rig.chordAt(otherArpSlot).at(1) == 4);
+        REQUIRE(undoStepsIn(rig.app.editor) == steps + 1);
+        rig.app.workspace.undo();
+    }
+    SUBCASE("leave the text untouched")
+    {
+        field.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle();
+    }
+    SUBCASE("lose focus without typing")
+    {
+        field.focusLost(juce::Component::focusChangedDirectly);
+        rig.settle();
+    }
+    SUBCASE("cancel the retyped text")
+    {
+        field.insertTextAtCaret("+4 st");
+        field.keyPressed(juce::KeyPress{juce::KeyPress::escapeKey});
+        rig.settle();
+    }
+    CHECK_FALSE(tile.isTyping());
+    CHECK(rig.app.editor.song() == before);
+    CHECK(undoStepsIn(rig.app.editor) == steps);
 }

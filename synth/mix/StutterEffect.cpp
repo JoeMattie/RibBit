@@ -93,6 +93,14 @@ void StutterEffect::Lane::crossfade(int frames)
     remaining = frames;
 }
 
+StutterEffect::Frame StutterEffect::capturedFrame(const Lane& lane, const Frame* ring, int offset) const
+{
+    if (offset < lane.saved)
+        return ring[capacity + offset];
+    const int index = lane.captured - lane.length + offset;
+    return ring[index < 0 ? index + capacity : index];
+}
+
 StutterEffect::Frame StutterEffect::read(Lane& lane, const Frame* ring)
 {
     if (lane.reverse != settings.reverse) {
@@ -101,8 +109,7 @@ StutterEffect::Frame StutterEffect::read(Lane& lane, const Frame* ring)
     }
     const int at = static_cast<int>(lane.phase);
     const auto sample = [&](int offset) {
-        const int index = lane.captured - (lane.reverse ? offset + 1 : lane.length - offset);
-        return ring[index < 0 ? index + 2 * capacity : index];
+        return capturedFrame(lane, ring, lane.reverse ? lane.length - 1 - offset : offset);
     };
     const auto a = sample(at);
     const auto b = sample(std::min(at + 1, lane.length - 1));
@@ -130,6 +137,7 @@ void StutterEffect::process(Lane& lane, Frame* ring, StereoBlock sound, bool rep
         if (repeat && !lane.length && lane.recorded >= sliceFrames) {
             lane.slice.reset();
             lane.captured = lane.head;
+            lane.saved = 0;
             lane.length = sliceFrames;
             lane.phase = 0;
             lane.elapsed = 0;
@@ -152,16 +160,15 @@ void StutterEffect::process(Lane& lane, Frame* ring, StereoBlock sound, bool rep
             const auto wet = read(lane, ring);
             out = {std::lerp(dry.left, wet.left * gate, mix), std::lerp(dry.right, wet.right * gate, mix)};
         }
-        // Keep the incoming sound for the next fill until writing would overwrite the held slice.
-        const int distance = (lane.head - lane.captured + 2 * capacity) % (2 * capacity);
-        if (!lane.length || distance < 2 * capacity - lane.length) {
-            ring[lane.head] = dry;
-            if (++lane.head == 2 * capacity)
-                lane.head = 0;
-            lane.recorded = std::min(capacity, lane.recorded + 1);
-        } else {
-            lane.recorded = 0;
+        // Save the oldest held frame before recording can overwrite it, even for a full-length slice.
+        if (lane.saved < lane.length) {
+            ring[capacity + lane.saved] = capturedFrame(lane, ring, lane.saved);
+            ++lane.saved;
         }
+        ring[lane.head] = dry;
+        if (++lane.head == capacity)
+            lane.head = 0;
+        lane.recorded = std::min(capacity, lane.recorded + 1);
         if (lane.remaining) {
             const float old = static_cast<float>(lane.remaining--) / static_cast<float>(fadeFrames);
             out = {std::lerp(out.left, lane.from.left, old), std::lerp(out.right, lane.from.right, old)};
@@ -188,7 +195,8 @@ std::optional<StutterPicture> StutterEffect::picture()
     float loudest = 0.00001f;
     for (std::size_t i = 0; i < tracksHere; ++i) {
         auto& lane = lanes[i];
-        if (!lane.length || lane.mix.now() == 0 || lane.moving.now() == 0)
+        const bool fadedOut = lane.elapsed >= burstFrames && lane.fade.now() == -1.0f;
+        if (!lane.length || lane.mix.now() == 0 || lane.moving.now() == 0 || fadedOut)
             continue;
         if (!lane.slice) {
             auto& slice = lane.slice.emplace();
@@ -198,8 +206,7 @@ std::optional<StutterPicture> StutterEffect::picture()
             for (int point = 0; point < StutterPicture::columns * taps; ++point) {
                 const int offset = static_cast<int>(static_cast<double>(point) * lane.length /
                     (StutterPicture::columns * taps));
-                const int index = lane.captured - lane.length + offset;
-                const auto frame = ring[index < 0 ? index + 2 * capacity : index];
+                const auto frame = capturedFrame(lane, ring, offset);
                 auto& peak = slice.peaks[static_cast<std::size_t>(point / taps)];
                 peak = std::max({peak, std::abs(frame.left), std::abs(frame.right)});
             }

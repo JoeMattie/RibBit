@@ -47,6 +47,6 @@ private:
 };
 
 // Under the picture at the left. Empty while there was no sound. With a Sidechain, `track` is its number, or else 0.
-juce::String loudestInWords(const std::optional<SquashHistory::Loudest>&, int track);
+juce::String loudestInWords(const std::optional<SquashHistory::Loudest>&, int track, bool cutsBass = false);
 
 } // namespace iconsequence::mixer

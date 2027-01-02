@@ -46,10 +46,13 @@ using Curve = AutomationGraph::Curve;
 void makePath(Curve& curve, const Song& song, int place, std::span<const Slide> slides)
 {
     auto& path = curve.path;
+    const auto outgoing = std::ranges::find_if(slides, [&](const Slide& s) {
+        return s.control == curve.target && s.toNote.place > place && s.fromNote && s.fromNote->place == place;
+    });
     for (const auto& point : curve.points) {
         const auto step = point.slot.step;
         const auto slide = std::ranges::find_if(slides, [&](const Slide& s) {
-            return s.control == curve.target && s.toNote.slot == point.slot;
+            return s.control == curve.target && s.toNote.place == place && s.toNote.slot == point.slot;
         });
         if (slide != slides.end()) {
             const auto start = slide->ends - stepStartTick(step, song.shuffle);
@@ -62,8 +65,19 @@ void makePath(Curve& curve, const Song& song, int place, std::span<const Slide> 
             path.emplace_back(static_cast<float>(step), path.back().y);
         }
         path.emplace_back(static_cast<float>(step), point.fraction);
+
+        // A break can leave editable points after the last one playback reaches.
+        if (outgoing == slides.end() || outgoing->fromNote->slot != point.slot)
+            continue;
+        const auto start = outgoing->begins - stepStartTick(step, song.shuffle);
+        const int end = playedStepCount(song, song.order.at(static_cast<size_t>(place)));
+        for (int i = step + 1; i <= end; ++i) {
+            const auto tick = static_cast<double>(start + stepStartTick(i, song.shuffle));
+            path.emplace_back(static_cast<float>(i), fractionOf(curve.target, outgoing->valueAt(tick)));
+        }
     }
-    path.emplace_back(static_cast<float>(stepCount), path.back().y);
+    if (path.back().x < stepCount)
+        path.emplace_back(static_cast<float>(stepCount), path.back().y);
 }
 
 std::vector<Curve> curvesIn(const Song& song, int place, int row)
@@ -98,10 +112,12 @@ std::vector<Curve> curvesIn(const Song& song, int place, int row)
         }
     }
     std::vector<Slide> slides;
-    if (glide) {
+    if (glide || place + 1 < std::ssize(song.order)) {
         const std::vector<InstrumentSound> sounds(song.instruments.begin(), song.instruments.end());
         slides = SongAutomation::slidesOf(song, sounds);
-        std::erase_if(slides, [place](const Slide& slide) { return slide.toNote.place != place; });
+        std::erase_if(slides, [place](const Slide& slide) {
+            return slide.toNote.place != place && (!slide.fromNote || slide.fromNote->place != place);
+        });
     }
     std::vector<Curve> result;
     for (auto& [target, curve] : targets) {

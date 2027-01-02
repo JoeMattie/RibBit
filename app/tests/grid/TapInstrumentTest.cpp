@@ -223,7 +223,12 @@ TEST_CASE("a click with a key held leaves the instrument until a plain tap")
         t.workspace.select(SlotRect::single(empty));
         t.finger.held = Mods{Mods::leftButtonModifier | key};
         t.tap(bassNote);
-        if (key == Mods::ctrlModifier) {
+        if (key == Mods::shiftModifier) {
+            CHECK(t.workspace.selection() == SlotRect::spanning(empty, bassNote));
+        } else if (key == Mods::commandModifier) {
+            CHECK(t.workspace.selectedCells().contains(empty.step, empty.track));
+            CHECK(t.workspace.selectedCells().contains(bassNote.step, bassNote.track));
+        } else if (key == Mods::ctrlModifier) {
             CHECK(t.slots().at(empty) == t.slots().at(bassNote));
             CHECK(t.workspace.selection() == SlotRect::single(empty));
         } else {
@@ -233,6 +238,10 @@ TEST_CASE("a click with a key held leaves the instrument until a plain tap")
         t.finger.held = Mods{Mods::leftButtonModifier};
         t.tap(bassNote);
         CHECK(t.workspace.selection() == SlotRect::single(bassNote));
+        if (key == Mods::shiftModifier) {
+            CHECK(t.workspace.instrument() == chosen); // First tap collapses a box containing several notes.
+            t.tap(bassNote);
+        }
         CHECK(t.workspace.instrument() == bass);
     }
 }

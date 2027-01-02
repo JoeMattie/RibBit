@@ -164,7 +164,7 @@ public:
     /// Only while playing. Empty when nothing comes any more.
     std::optional<StepAfter> stepAfter(const Song& song) const;
 
-    /// The steps that come after the one that plays now, one after the other, as many as `room` has place for. Fewer
+    /// Steps with the current one first if it still has delayed notes, up to the size of `room`. Fewer
     /// when the song ends, and none while it stands still. Their frames count from so many frames ago.
     std::span<const StepAhead> stepsAhead(const Song& song, int framesAgo, std::span<StepAhead> room) const;
 

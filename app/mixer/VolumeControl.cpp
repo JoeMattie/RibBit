@@ -16,8 +16,12 @@ public:
 
     juce::String filterNewText(juce::TextEditor& editor, const juce::String& text) override
     {
-        hasTyped = true;
-        return LengthAndCharacterRestriction::filterNewText(editor, text);
+        const auto accepted = LengthAndCharacterRestriction::filterNewText(editor, text);
+        // JUCE replaces the selection even when the filter rejects the entire input.
+        if (text.isNotEmpty() && accepted.isEmpty())
+            return editor.getHighlightedText();
+        hasTyped = hasTyped || accepted.isNotEmpty();
+        return accepted;
     }
 
 private:
@@ -206,8 +210,9 @@ void VolumeControl::finishEditingNumber()
     auto* editor = activeEditor.getComponent();
     if (editor != nullptr)
         editor->removeKeyListener(&escapeWatcher);
-    const bool commitSameDigits =
-        !editorDiscarded && hasTyped && editor != nullptr && editor->getText() == number.getText();
+    const bool commitSameDigits = !editorDiscarded && hasTyped && editor != nullptr &&
+                                  editor->getText() == number.getText() &&
+                                  number.getText() == juce::String(slider->volume().value());
     activeEditor = nullptr;
     handOnNumber.reset();
     if (commitSameDigits)
@@ -287,7 +292,8 @@ void VolumeControl::paint(juce::Graphics& g)
 {
     if (const auto row = labelRow(); g.clipRegionIntersects(row)) {
         g.setColour(look::colour::text);
-        g.setFont(look::font::heading());
+        const auto font = look::font::heading();
+        g.setFont(font.withHeight(std::min(font.getHeight(), static_cast<float>(row.getHeight()))));
         g.drawText(getName(), row, juce::Justification::centred, false);
     }
 
@@ -367,7 +373,9 @@ void VolumeControl::placeFader(int spaceUnderLabel, bool hasSwitches)
 
 juce::Rectangle<int> VolumeControl::labelRow() const
 {
-    return getLocalBounds().withY(isCompact ? 0 : labelTop).withHeight(labelHeight);
+    const int top = isCompact ? 0 : labelTop;
+    const int room = static_cast<int>(plateTopInStrip) - top;
+    return getLocalBounds().withY(top).withHeight(room > 0 ? std::min(room, labelHeight) : labelHeight);
 }
 
 void VolumeControl::placeLabel(int top)

@@ -563,6 +563,33 @@ TEST_CASE("the curve of a filter swings around its point with Wobble, on the ped
     CHECK(SwingingRig::areAlike(rig.pictures()[1], rig.standing[1]));
 }
 
+TEST_CASE("a stopped filter follows a Cutoff change immediately even with Wobble")
+{
+    auto filter = swinging(WobbleSteps{16});
+    SwingingRig rig{filter};
+    rig.app.workspace.togglePlay();
+    rig.hear(1000);
+    REQUIRE(rig.hasCurveOf(1000));
+    SUBCASE("move Cutoff")
+    {
+        filter.cutoff = Cutoff{250};
+        rig.change(filter);
+    }
+    SUBCASE("select an unarmed note")
+    {
+        auto& workspace = rig.app.workspace;
+        workspace.showSide(PatternSide::automation);
+        REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), slot, {.changes = {{cutoffName, 250.0}}})));
+        rig.deliverChanges();
+        workspace.tapSlot(slot);
+        workspace.setArmed(false);
+        rig.deliverChanges();
+        REQUIRE(std::get<TrackFilter>(workspace.songOnControls().effects[3]).cutoff == Cutoff{250});
+    }
+    rig.hear(20);
+    CHECK(rig.hasCurveOf(250));
+}
+
 TEST_CASE("the curve of a filter stands still with less movement, and while its waves are too fast to follow")
 {
     std::optional<SwingingRig> rig;

@@ -293,7 +293,7 @@ TEST_CASE("the box that is drawn holds the filled slot where it starts, until Es
     CHECK(t.context.workspace.selection() == before);
 }
 
-TEST_CASE("a wobble inside one slot is a tap, even across its middle and with Shift")
+TEST_CASE("a wobble inside one slot is a click, with Shift extending the selection")
 {
     for (const auto held : {static_cast<int>(Mods::leftButtonModifier), Mods::leftButtonModifier | Mods::shiftModifier})
         for (const SlotPosition slot : {SlotPosition{2, 4}, SlotPosition{5, 9}}) {
@@ -308,8 +308,12 @@ TEST_CASE("a wobble inside one slot is a tap, even across its middle and with Sh
             CHECK(t.context.workspace.selection() == rect(6, 20, 2, 3));
 
             t.finger.release();
-            CHECK(t.context.workspace.selection() == SlotRect::single(slot));
-            CHECK(t.context.workspace.playhead().step == slot.step); // A drag would not move it.
+            if (t.finger.held.isShiftDown()) {
+                CHECK(t.context.workspace.selection() == SlotRect::spanning({6, 20}, slot));
+            } else {
+                CHECK(t.context.workspace.selection() == SlotRect::single(slot));
+                CHECK(t.context.workspace.playhead().step == slot.step);
+            }
         }
 }
 
@@ -475,6 +479,7 @@ TEST_CASE("notes boxed from the near half of the empty slots beside them are pas
         t.finger.held = withShift;
         CHECK(t.drawBox(from, to) == rect(2, 4, 2, 2));
         t.context.workspace.copy();
+        t.finger.held = Mods{Mods::leftButtonModifier};
         t.tap({5, 20});
         t.context.workspace.paste();
 
@@ -605,4 +610,104 @@ TEST_CASE("a right drag outside a note box erases from the press with the box si
             CHECK(t.slots() == before);
             CHECK_FALSE(t.context.editor.canUndo());
         }
+}
+
+TEST_CASE("Shift clicks keep the original anchor on both sides of the grid")
+{
+    for (const auto side : {PatternSide::notes, PatternSide::automation}) {
+        BoxGrid rig;
+        rig.context.workspace.showSide(side);
+        rig.tap({4, 8});
+        rig.finger.held = withShift;
+        for (const SlotPosition end : {SlotPosition{2, 3}, SlotPosition{6, 12}}) {
+            rig.finger.press(rig.centreOf(end));
+            rig.finger.release();
+            CHECK(rig.context.workspace.selection() == SlotRect::spanning({4, 8}, end));
+        }
+    }
+}
+
+TEST_CASE("adding and toggling slots leaves gaps and anchors the next rectangle")
+{
+    constexpr int add = Mods::leftButtonModifier | Mods::commandModifier;
+    for (const auto side : {PatternSide::notes, PatternSide::automation}) {
+        BoxGrid rig;
+        auto& workspace = rig.context.workspace;
+        workspace.showSide(side);
+        rig.tap({1, 2});
+        rig.finger.held = Mods{add};
+        rig.tap({4, 7});
+        CHECK(workspace.selectedCells().contains(2, 1));
+        CHECK_FALSE(workspace.selectedCells().contains(5, 2));
+        CHECK(workspace.selectedCells().contains(7, 4));
+        rig.finger.held = Mods{add | Mods::shiftModifier};
+        rig.tap({6, 10});
+        CHECK(workspace.selectedCells().contains(2, 1));
+        CHECK(workspace.selectedCells().contains(8, 5));
+        CHECK_FALSE(workspace.selectedCells().contains(5, 2));
+        rig.finger.held = Mods{add};
+        rig.tap({5, 8});
+        CHECK_FALSE(workspace.selectedCells().contains(8, 5));
+        CHECK(workspace.selectedCells().contains(9, 5));
+        rig.finger.held = withShift;
+        rig.tap({3, 6});
+        CHECK(workspace.selection() == SlotRect::spanning({5, 8}, {3, 6}));
+        CHECK_FALSE(workspace.selectedCells().contains(2, 1));
+        rig.finger.held = Mods{add | Mods::shiftModifier};
+        rig.finger.press(rig.at({{10, 15}, 0.1f}));
+        rig.finger.dragTo(rig.at({{10, 18}, 0.4f}));
+        rig.finger.release();
+        CHECK(workspace.selectedCells().contains(6, 3));
+        CHECK(workspace.selectedCells().contains(17, 10));
+        CHECK_FALSE(workspace.selectedCells().contains(18, 10));
+        CHECK_FALSE(workspace.selectedCells().contains(11, 7));
+        rig.selectBox({1, 1}, {2, 2});
+        CHECK_FALSE(workspace.selectedCells().contains(17, 10));
+        CHECK_FALSE(rig.context.editor.canUndo());
+    }
+}
+
+TEST_CASE("separate outlines follow the exposed slot edges on both sides")
+{
+    constexpr int add = Mods::leftButtonModifier | Mods::commandModifier;
+    for (const auto side : {PatternSide::notes, PatternSide::automation}) {
+        BoxGrid rig;
+        rig.context.workspace.showSide(side);
+        const auto edge = [&](SlotPosition slot) {
+            const auto point = rig.centreOf(slot).withY(rig.grid.slotPlaces().slot(slot).getY() + 1);
+            return DrawnGrid::colourAt(point, test::drawGrid(rig.grid.shownPicture(), DrawnGrid::scale));
+        };
+        rig.tap({1, 2});
+        rig.finger.held = Mods{add};
+        rig.tap({4, 7});
+        rig.finger.held = Mods{add | Mods::shiftModifier};
+        rig.tap({6, 10});
+        CHECK(edge({1, 2}) == look::colour::active);
+        CHECK(edge({4, 8}) == look::colour::active);
+        CHECK(edge({5, 8}) != look::colour::active);
+        CHECK(edge({3, 5}) != look::colour::active);
+        rig.finger.held = Mods{add};
+        rig.tap({5, 8});
+        CHECK(edge({5, 8}) != look::colour::active);
+        CHECK(edge({6, 8}) == look::colour::active);
+        rig.finger.held = Mods{add | Mods::shiftModifier};
+        rig.finger.press(rig.centreOf({9, 14}));
+        rig.finger.dragTo(rig.centreOf({10, 17}));
+        CHECK(edge({4, 8}) == look::colour::active);
+        const auto preview = rig.grid.shownPicture();
+        CHECK(preview.isBoxBeingDrawn);
+        const auto top = rig.grid.slotPlaces().slot({9, 16}).getY() - grid::outlineReach / 2;
+        const auto whiteEdge = rig.centreOf({9, 16}).withY(top);
+        CHECK(DrawnGrid::colourAt(whiteEdge, test::drawGrid(preview, DrawnGrid::scale)) == juce::Colours::white);
+        rig.finger.release();
+        CHECK(edge({9, 16}) == look::colour::active);
+        CHECK(edge({4, 8}) == look::colour::active);
+        const auto confirmed = rig.grid.shownPicture();
+        auto image = test::drawGrid(confirmed);
+        rig.finger.held = Mods{Mods::leftButtonModifier};
+        rig.tap({9, 14});
+        const auto plain = rig.grid.shownPicture();
+        test::redrawChanges(image, confirmed, plain, 1.0f);
+        CHECK(test::largestDifference(image, test::drawGrid(plain)) == 0);
+    }
 }
