@@ -84,6 +84,8 @@ async function run(spec, evidence) {
         }, 35);
         return destination;
       };`});
+    // Start each size with an empty song instead of recovering the previous run's edits.
+    await call('Storage.clearDataForOrigin',{origin:new URL(origin).origin,storageTypes:'local_storage'});
     await call('Page.navigate',{url:origin});
     await until(async () => {
       assert.deepEqual(row.errors,[]);
@@ -106,8 +108,10 @@ async function run(spec, evidence) {
     }
     await picture('desktop');
     assert.equal(await evaluate('window.peak'),0);
+    const firstTrackY = 198;
+    const toolbarY = 142;
     const firstStep = () => evaluate(`document.querySelector('canvas').getContext('2d')
-      .getImageData(${Math.round(28*scale)},${Math.round(135*scale)},${Math.round(30*scale)},${Math.round(16*scale)})
+      .getImageData(${Math.round(28*scale)},${Math.round((firstTrackY-7)*scale)},${Math.round(30*scale)},${Math.round(16*scale)})
       .data.join(',')`);
     const empty = await firstStep();
     await mouse('mousePressed',610,766);
@@ -117,26 +121,27 @@ async function run(spec, evidence) {
       await mouse('mousePressed',x,y);
       await mouse('mouseReleased',x,y);
     };
+    const openOptions = () => click(1062,toolbarY);
     const edited = await until(async () => {
       const step = await firstStep();
       return step !== empty && step;
     },'written note');
     await evaluate(`window.open = () => null;
       window.prompt = (message, address) => { window.manualAddress = address; }`);
-    await click(1062,536);
-    await click(1057,706);
+    await openOptions();
+    await click(1230,312);
     assert.equal(await evaluate('window.manualAddress'),'https://github.com/JoeMattie/RibBit/blob/main/docs/manual.md');
     assert.equal(await firstStep(),edited);
-    await click(1053,84);
+    await click(1080,84);
     await until(async () => await firstStep() === empty,'undo after Help');
     await click(610,766);
     const noteAt = x => evaluate(`document.querySelector('canvas').getContext('2d')
-      .getImageData(${Math.round((x-10)*scale)},${Math.round(136*scale)},${Math.round(20*scale)},${Math.round(12*scale)})
+      .getImageData(${Math.round((x-10)*scale)},${Math.round((firstTrackY-6)*scale)},${Math.round(20*scale)},${Math.round(12*scale)})
       .data.some((value,i) => i%4 === 0 && value > 180)`);
     await until(()=>noteAt(44),'note at step 1');
     for (const interrupt of ['lostpointercapture','pointercancel','blur','release']) {
-      await mouse('mousePressed',44,142);
-      await mouse('mouseMoved',200,142);
+      await mouse('mousePressed',44,firstTrackY);
+      await mouse('mouseMoved',200,firstTrackY);
       await until(()=>noteAt(200),'drag preview at step 5');
       if (interrupt === 'lostpointercapture')
         await evaluate(`document.querySelector('canvas').releasePointerCapture(1)`);
@@ -144,22 +149,21 @@ async function run(spec, evidence) {
         await evaluate(`document.querySelector('canvas').dispatchEvent(
           new PointerEvent('pointercancel',{pointerId:1,isPrimary:true}))`);
       if (interrupt === 'blur') await evaluate(`document.querySelector('canvas').blur()`);
-      await mouse('mouseReleased',interrupt === 'release' ? 239 : 200,142);
+      await mouse('mouseReleased',interrupt === 'release' ? 239 : 200,firstTrackY);
       if (interrupt !== 'release')
         await until(()=>noteAt(44),interrupt + ' restores step 1');
     }
     await until(()=>noteAt(239),'drop at step 6');
-    await click(44,142); // Settings checks cursor movement at the start of the grid.
+    await click(44,firstTrackY); // Settings checks cursor movement at the start of the grid.
     const mixerRegion = () => evaluate(`document.querySelector('canvas').getContext('2d')
       .getImageData(${Math.round(250*scale)},${Math.round(420*scale)},${Math.round(900*scale)},1)
       .data.join(',')`);
     const grid = await mixerRegion();
-    await mouse('mousePressed',1235,536);
-    await mouse('mouseReleased',1235,536);
+    await click(1235,toolbarY);
     await until(async () => await mixerRegion() !== grid,'mixer panel');
     await picture('mixer');
     if (spec === cases.at(-1))
-      await checkSettings({call, evaluate, mouse, picture, scale, until});
+      await checkSettings({call, evaluate, click, picture, scale, until, openOptions, firstTrackY});
     assert.deepEqual(row.errors,[]);
   } finally {
     ws.close();
