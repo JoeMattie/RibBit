@@ -1030,6 +1030,35 @@ TEST_CASE("the view buttons outline Automation, RACK and Mixer independently")
     rig.keepInEverySize("views-notes-shelf");
 }
 
+TEST_CASE("empty Pattern Grid cells reach the right edge before and after scrolling")
+{
+    for (const int count : {16, 20}) {
+        CAPTURE(count);
+        PageWithNotes rig;
+        rig.editOrder([count](auto& order) {
+            while (static_cast<int>(order.size()) < count)
+                order.push_back(Column::with(*order.front().at(0)));
+        });
+        rig.page->setSize(1280, 800);
+        auto& strip = find<juce::Component>(*rig.page, "Song");
+        auto& first = find<juce::Component>(strip, "Column 1");
+        auto* viewport = first.findParentComponentOfClass<juce::Viewport>();
+        REQUIRE(viewport);
+        viewport->setViewPosition((count - 16) * first.getWidth(), 0);
+        auto& next = find<juce::Component>(strip, "Column " + juce::String(count + 1));
+        const auto header = strip.getLocalArea(&next, next.getLocalBounds());
+        REQUIRE(header.getX() < strip.getWidth());
+        REQUIRE(header.getRight() > strip.getWidth());
+        const auto image = strip.createComponentSnapshot(strip.getLocalBounds());
+        const auto shade = count == 16 ? look::colour::slotBright : look::colour::slotDark;
+        for (int row = 0; row < rowCount; ++row) {
+            const int y = header.getBottom() + row * look::size::slotHeight + look::size::slotHeight / 2;
+            CHECK(image.getPixelAt(strip.getWidth() - 1, y) == shade);
+        }
+        keepToLookAt(*rig.page, "empty-edge-" + juce::String(count));
+    }
+}
+
 TEST_CASE("the direction pad moves between real columns at the left edge of the song")
 {
     for (const int count : {16, 17}) {
@@ -1057,7 +1086,7 @@ TEST_CASE("the direction pad moves between real columns at the left edge of the 
             auto& next = find<juce::Component>(strip, "Column 17");
             const auto edge = strip.getLocalBounds().getRight();
             CHECK(strip.getLocalArea(&last, last.getLocalBounds()).getRight() <= edge);
-            CHECK(next.isShowing() == (count == 17));
+            CHECK(next.isShowing());
             if (count == 17) {
                 const auto bounds = strip.getLocalArea(&next, next.getLocalBounds());
                 CHECK(edge - bounds.getX() == doctest::Approx(bounds.getWidth() * 0.25).epsilon(0.15));
