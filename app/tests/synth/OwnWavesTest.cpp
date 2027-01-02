@@ -502,3 +502,16 @@ TEST_CASE("a deleted wave remains available in the other sound after choosing Sa
     REQUIRE(rig.drawnWave() != nullptr);
     CHECK(*rig.drawnWave() == tent);
 }
+
+TEST_CASE("Write accepts the same drawing under a capitalized name")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere(tent);
+    rig.put("drawn_wave", DrawnWave{"tent", tent.points});
+    rig.put("waveform", "drawn");
+    REQUIRE(rig.drawnInList() == "Tent");
+    rig.armNote();
+    rig.choose("Saw");
+    rig.choose("Tent");
+    CHECK(rig.inArmedNote() == ControlChanges{{"instrument.1.waveform", "drawn"}});
+}
