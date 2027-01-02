@@ -79,7 +79,7 @@ Song detachedFromTemplate(Song song)
 
 Song loadStartingSong(Disk& disk, const juce::File& templateFile)
 {
-    if (templateFile == juce::File{})
+    if (templateFile == juce::File{} || disk.isOnlyInCloud(pathTo(templateFile)))
         return makeNewProject();
     auto opened = openSongFile(disk, pathTo(templateFile), soundRulesOf(controlTable()));
     if (!opened)
