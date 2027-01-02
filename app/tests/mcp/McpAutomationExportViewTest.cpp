@@ -6,6 +6,7 @@
 #include "../shell/PageWithButtons.h"
 #include "grid/AutomationGraph.h"
 #include "keyboard/Piano.h"
+#include "../DoubleClickTime.h"
 #include "../HiddenWindow.h"
 #include "../Messages.h"
 #include "../controls/Rig.h"
@@ -984,6 +985,48 @@ TEST_CASE("MCP view/panel controls switch live UI views, select track/pattern/ba
     }
 
     server.stop();
+}
+
+TEST_CASE("Double-clicking an automation note opens the graph and keeps it open")
+{
+    test::PageWithButtons rig;
+    const test::DoubleClickTime timeout{400};
+    auto& server = rig.model.mcp();
+    REQUIRE(server.startOnPort(0));
+    const auto placed = callTool(server.boundPort(), 1, "place_automation_note",
+        R"({"track":1,"step":6,"targets":{"track.1.volume":20,"master.volume":40}})");
+    REQUIRE(placed["error"].isVoid());
+    REQUIRE_FALSE(static_cast<bool>(placed["result"]["isError"]));
+    rig.deliverChanges();
+    rig.clickButton("Automation");
+    constexpr SlotPosition note{1, 6};
+    const auto secondClick = [&] {
+        rig.window.clickAt(rig.grid, rig.centreOf(note), rig.time += 100);
+        test::deliverMessages();
+    };
+
+    rig.clickSlot(note);
+    CHECK(rig.workspace.cursor() == note);
+    CHECK(rig.all<AutomationGraph>().empty());
+    secondClick();
+    REQUIRE(rig.all<AutomationGraph>().size() == 1);
+    auto& graph = test::find<AutomationGraph>(rig.page, "Automation curves");
+    CHECK(rig.workspace.selection() == SlotRect::single(note));
+    REQUIRE(graph.curves().size() == 2);
+    for (const auto& curve : graph.curves()) {
+        REQUIRE(curve.points.size() == 1);
+        CHECK(curve.points.front().slot == note);
+    }
+
+    juce::Component::SafePointer<AutomationGraph> original{&graph};
+    rig.clickSlot(rig.start);
+    rig.clickSlot(note);
+    secondClick();
+    REQUIRE(original != nullptr);
+    CHECK(original->isShowing());
+    CHECK(rig.workspace.selection() == SlotRect::single(note));
+    rig.clickButton("Automation graph");
+    CHECK(rig.all<AutomationGraph>().empty());
 }
 
 TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the active pattern")

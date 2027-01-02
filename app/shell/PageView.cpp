@@ -276,6 +276,11 @@ public:
                 gridView.setViewPosition(0, *graphScroll);
         };
         grid.isRotateOn = [this] { return shelf.selectionButtons().rotate.getToggleState(); };
+        grid.openAutomationGraph = [this] {
+            auto& mixerButton = controls.mixerButton();
+            if (!mixerButton.graph.getToggleState())
+                mixerButton.toggleGraph(grid);
+        };
         grid.deleteIfEditingPatterns = [this] {
             if (!editingPatterns)
                 return false;
