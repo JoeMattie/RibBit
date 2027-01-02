@@ -1276,7 +1276,7 @@ void registerInstrumentsTools(ToolRegistry& registry)
         auto props = makeObject();
         props->setProperty("source",
                            makeStringProperty("Optional preset source filter (default 'all').",
-                                              {"all", "factory", "user", "defaults", "song"}));
+                                              {"all", "factory", "user", "song"}));
         props->setProperty("folder",
                            makeStringProperty("Optional folder name filter (case-insensitive, e.g. 'Kick', 'Bass', 'Custom 1')."));
         props->setProperty("query", makeStringProperty("Optional case-insensitive substring filter on name or purpose."));
@@ -1285,7 +1285,7 @@ void registerInstrumentsTools(ToolRegistry& registry)
             .name = "list_presets",
             .domain = "instruments",
             .description =
-                "Lists RibBit's factory presets across 7 folders (Kick, Snare, Hat, Crash, Bass, Lead, Pad), user presets, built-in defaults, and song-saved sounds.",
+                "Lists RibBit's factory presets across 7 folders (Kick, Snare, Hat, Crash, Bass, Lead, Pad), user presets, and song-saved sounds.",
             .inputSchema = makeObjectSchema(props),
             .handler = [](ToolContext& ctx, const juce::var& arguments) -> ToolCallResult {
                 const auto* obj = arguments.getDynamicObject();
@@ -1305,9 +1305,8 @@ void registerInstrumentsTools(ToolRegistry& registry)
                     return invalidParams(error);
 
                 const juce::String source = sourceArg.value_or("all");
-                if (source != "all" && source != "factory" && source != "user" && source != "defaults" &&
-                    source != "song")
-                    return invalidParams("Argument 'source' must be 'all', 'factory', 'user', 'defaults', or 'song'.");
+                if (source != "all" && source != "factory" && source != "user" && source != "song")
+                    return invalidParams("Argument 'source' must be 'all', 'factory', 'user', or 'song'.");
 
                 const juce::String folderFilter = folderArg ? folderArg->trim() : juce::String{};
                 const juce::String query = queryArg ? queryArg->trim() : juce::String{};
@@ -1380,21 +1379,6 @@ void registerInstrumentsTools(ToolRegistry& registry)
                     }
                 }
 
-                if (source == "all" || source == "defaults") {
-                    if (folderFilter.isEmpty() || isSameName("Defaults", folderFilter.toStdString())) {
-                        int matched = 0;
-                        for (const auto& preset : builtInPresets()) {
-                            if (addPresetItem("defaults", "Defaults", preset.sound, preset.purpose))
-                                ++matched;
-                        }
-                        auto fObj = makeObject();
-                        fObj->setProperty("source", "defaults");
-                        fObj->setProperty("name", "Defaults");
-                        fObj->setProperty("count", matched);
-                        foldersOut.add(toVar(fObj));
-                    }
-                }
-
                 if (source == "all" || source == "song") {
                     if (folderFilter.isEmpty() || isSameName(thisSong, folderFilter.toStdString())) {
                         int matched = 0;
@@ -1430,8 +1414,8 @@ void registerInstrumentsTools(ToolRegistry& registry)
         auto props = makeObject();
         props->setProperty("name", makeStringProperty("Exact preset name to load (case-insensitive)."));
         props->setProperty("source",
-                           makeStringProperty("Optional source ('factory', 'user', 'defaults', or 'song').",
-                                              {"factory", "user", "defaults", "song"}));
+                           makeStringProperty("Optional source ('factory', 'user', or 'song').",
+                                              {"factory", "user", "song"}));
         props->setProperty("folder",
                            makeStringProperty("Optional folder name (e.g. 'Kick', 'Bass', 'Custom 1', or user subfolder)."));
         props->setProperty("instrument",
@@ -1444,7 +1428,7 @@ void registerInstrumentsTools(ToolRegistry& registry)
             .name = "load_preset",
             .domain = "instruments",
             .description =
-                "Loads a factory, user, built-in default, or song-saved preset into an instrument slot through the Undo stack.",
+                "Loads a factory, user, or song-saved preset into an instrument slot through the Undo stack.",
             .inputSchema = makeObjectSchema(props, {"name"}),
             .handler = [](ToolContext& ctx, const juce::var& arguments) -> ToolCallResult {
                 const auto* obj = arguments.getDynamicObject();
@@ -1479,9 +1463,8 @@ void registerInstrumentsTools(ToolRegistry& registry)
                         return invalidParams(error);
                 }
 
-                if (sourceArg && *sourceArg != "factory" && *sourceArg != "user" && *sourceArg != "defaults" &&
-                    *sourceArg != "song")
-                    return invalidParams("Argument 'source' must be 'factory', 'user', 'defaults', or 'song'.");
+                if (sourceArg && *sourceArg != "factory" && *sourceArg != "user" && *sourceArg != "song")
+                    return invalidParams("Argument 'source' must be 'factory', 'user', or 'song'.");
 
                 const juce::String folderFilter = folderArg ? folderArg->trim() : juce::String{};
                 if (folderArg && (hasControlChars(*folderArg) || folderArg->containsChar('/') ||
@@ -1526,15 +1509,6 @@ void registerInstrumentsTools(ToolRegistry& registry)
                             continue;
                         if (isSameName(own.sound.name, wantedName))
                             matches.push_back({"user", shown, &own.sound});
-                    }
-                }
-
-                if (includeSource("defaults")) {
-                    if (folderFilter.isEmpty() || isSameName("Defaults", folderFilter.toStdString())) {
-                        for (const auto& preset : builtInPresets()) {
-                            if (isSameName(preset.sound.name, wantedName))
-                                matches.push_back({"defaults", "Defaults", &preset.sound});
-                        }
                     }
                 }
 

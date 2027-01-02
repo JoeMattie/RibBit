@@ -12,8 +12,8 @@ namespace iconsequence {
 // Or the same for the waves. The own ones are all in one folder, and the song has no list of them.
 class PresetList final : public NamesInList {
 public:
-    PresetList(const std::vector<Preset>& builtIn, OwnPresets&, AppContext&,
-               std::span<const FactoryFolder> factory = {});
+    PresetList(std::span<const FactoryFolder>, OwnPresets&, AppContext&);
+    PresetList(const std::vector<Preset>& builtIn, OwnPresets&, AppContext&);
     bool hasFactoryFolders() const { return !families.empty(); }
     static PresetList ofWaves(OwnPresets&);
 
@@ -67,7 +67,7 @@ private:
     bool isOneOfThese(const OwnPreset& own) const { return (ownWaveIn(own) != nullptr) == isOfWaves(); }
     std::optional<juce::String> whyNoFolderCalled(const std::string&) const override;
 
-    const std::vector<Preset>& builtInPresets;
+    std::span<const Preset> builtInPresets;
     std::span<const FactoryFolder> families;
     OwnPresets& ownPresets;
     std::optional<SongSounds> songSounds; // Only in a list of sounds.

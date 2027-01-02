@@ -8,19 +8,16 @@
 
 using namespace iconsequence;
 
-TEST_CASE("Bass offers 104 distinct patches")
+TEST_CASE("Factory Bass offers 107 distinct patches")
 {
     const auto& presets = factoryPresets(Family::bass);
-    REQUIRE(presets.size() == 104);
+    REQUIRE(presets.size() == 107);
     CHECK(factoryDefault(Family::bass).name == "Velvet Bass");
 
     std::vector<ControlValues> previous;
     for (const auto& preset : presets) {
         const auto& sound = preset.sound;
         CAPTURE(sound.name);
-        CHECK(std::ranges::none_of(builtInPresets(), [&](const Preset& original) {
-            return original.sound.name == sound.name;
-        }));
         CHECK(std::ranges::find(previous, sound.controls) == previous.end());
         previous.push_back(sound.controls);
         for (const auto& [id, value] : sound.controls) {

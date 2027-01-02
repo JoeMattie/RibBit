@@ -25,10 +25,26 @@ TEST_CASE("Factory folders run from clean tones to rough, moving sounds")
 
     const std::array recipes{factory::kick, factory::snare, factory::hat, factory::crash,
                              factory::bass, factory::lead, factory::pad};
+    const std::array<std::vector<std::string_view>, 7> additions{{
+        {"Kick"},
+        {"Snare", "Clap"},
+        {"Hat"},
+        {"Cymbal"},
+        {"Round Bass", "Buzz Bass", "Wobble Bass"},
+        {"New Sound", "Square Lead", "Thin Lead", "Slide Lead", "Pluck", "Toy Bell", "Arcade Major",
+            "Arcade Minor", "Laser"},
+        {"Small Organ", "Slow Choir", "Major Pad", "Minor Pad"},
+    }};
     REQUIRE(factoryFolders().size() == recipes.size());
     for (std::size_t f = 0; f < recipes.size(); ++f) {
         const auto& folder = factoryFolders()[f];
-        const auto original = recipes[f]();
+        auto original = recipes[f]();
+        for (const auto name : additions[f]) {
+            const auto& source = builtInPresets();
+            const auto found = std::ranges::find_if(source, [name](const Preset& p) { return p.sound.name == name; });
+            REQUIRE(found != source.end());
+            original.push_back(*found);
+        }
         std::vector<double> scores;
         for (const auto& preset : original)
             scores.push_back(std::round(100 * soundScore(preset.sound)));

@@ -349,7 +349,7 @@ void SoundList::showFolders()
 {
     const auto all = instrument.presets().folders();
     if (std::ranges::find(all, chosen) == all.end())
-        chosen = SoundFolder{};
+        chosen = *std::ranges::find(all, SoundFolder::Kind::defaults, &SoundFolder::kind);
     const auto folderOn = [](const auto& button) { return static_cast<const FolderButton&>(*button).folder; };
     if (!std::ranges::equal(folders->all(), all, {}, folderOn)) {
         Shelf::Buttons buttons;

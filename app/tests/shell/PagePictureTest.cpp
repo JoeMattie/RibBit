@@ -16,7 +16,7 @@
 #include "keyboard/KeyboardArea.h"
 #include "keyboard/Piano.h"
 #include "mixer/OwnEffects.h"
-#include "synth/instruments/Presets.h"
+#include "synth/instruments/Factory.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -898,10 +898,12 @@ TEST_CASE("Pads direct the preset list to the last hit and preserve the grid tar
         press(find(page, "Pad 2"));
         CHECK(workspace.instrumentForEditing() == InstrumentNumber{2});
         press(find(page, "Sound: " + juce::String(rig.app.editor.song().instruments.at(1).name)));
-        press(buttonThatSays(page, "Square Lead"));
-        CHECK(rig.app.editor.song().instruments.at(1).name == "Square Lead");
+        press(buttonThatSays(page, "Lead"));
+        const auto chosen = juce::String{factoryPresets(Family::lead).front().sound.name};
+        press(buttonThatSays(page, chosen));
+        CHECK(rig.app.editor.song().instruments.at(1).name == chosen.toStdString());
         CHECK(rig.app.editor.song().instruments.front().name == sound.name);
-        CHECK(find(page, "Pad 2").getDescription() == "Square Lead");
+        CHECK(find(page, "Pad 2").getDescription() == chosen);
         CHECK(workspace.cursor() == target);
         CHECK(workspace.instrument() == original);
         CHECK_FALSE(workspace.isWriting());
@@ -1224,7 +1226,9 @@ TEST_CASE("sound arrows and list choose presets with Instrument Edit closed and 
             CHECK(find(page, "Instrument Edit").getToggleState());
             CHECK_FALSE(find(page, "Piano").getToggleState());
             keepToLookAt(page, (open ? "list-open" : "list-closed") + size);
-            const juce::String chosen = open ? "Thin Lead" : "Square Lead";
+            const auto& sounds = factoryPresets(Family::kick);
+            const size_t index = open ? 1 : 0;
+            const juce::String chosen{sounds.at(index).sound.name};
             press(buttonThatSays(page, chosen));
             REQUIRE(current() == chosen);
             if (open)
@@ -1234,7 +1238,7 @@ TEST_CASE("sound arrows and list choose presets with Instrument Edit closed and 
             REQUIRE(find(page, "Instrument Edit").getToggleState() == open);
             keepToLookAt(page, (open ? "editor" : "strip") + size);
             press(find(page, "Next sound"));
-            CHECK(current() == (open ? "Slide Lead" : "Thin Lead"));
+            CHECK(current() == juce::String{sounds.at(index + 1).sound.name});
             CHECK(name().getButtonText() == current());
             press(find(page, "Previous sound"));
             CHECK(current() == chosen);
@@ -1265,7 +1269,12 @@ TEST_CASE("the picker header keeps its controls in reach and shows the changed s
             CHECK(isInReach(arrow));
         }
         press(find(page, "Sound: " + juce::String(rig.app.editor.song().instruments.front().name)));
-        press(buttonThatSays(page, "Square Lead"));
+        press(buttonThatSays(page, "Lead"));
+        auto& square = buttonThatSays(page, "Square Lead");
+        auto* viewport = square.findParentComponentOfClass<juce::Viewport>();
+        REQUIRE(viewport != nullptr);
+        viewport->setViewPosition(0, square.getY());
+        press(square);
         auto& row = *find(page, "Hold to hear").getParentComponent();
         const auto button = [&](const char* text) -> juce::Button& { return buttonThatSays(row, text); };
         CHECK(button("Copy").getLocalBounds() == button("Set").getLocalBounds());

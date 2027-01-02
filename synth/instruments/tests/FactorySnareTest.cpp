@@ -12,10 +12,10 @@
 
 using namespace iconsequence;
 
-TEST_CASE("Factory Snare offers thirty-two distinct drum hits")
+TEST_CASE("Factory Snare offers 34 distinct drum hits")
 {
     const auto& presets = factoryPresets(Family::snare);
-    REQUIRE(presets.size() == 32);
+    REQUIRE(presets.size() == 34);
     CHECK(factoryDefault(Family::snare).name == "Copper Crack");
 
     std::set<std::string> names;
@@ -35,7 +35,7 @@ TEST_CASE("Factory Snare offers thirty-two distinct drum hits")
         voice.prepare(44100);
         const InstrumentSound patch(sound);
         voice.start({.pitch = Pitch{60}, .instrument = InstrumentNumber{1}, .velocity = Velocity{127}}, patch, 42);
-        std::vector<float> left(44100), right(44100);
+        std::vector<float> left(2 * 44100), right(2 * 44100);
         voice.addTo({left, right});
         CHECK(std::ranges::all_of(left, [](float sample) { return std::isfinite(sample); }));
         CHECK(loudestSample(left) > 0.01f);

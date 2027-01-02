@@ -9,11 +9,14 @@ PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own) : bu
 {
 }
 
-PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own, AppContext& context,
-                       std::span<const FactoryFolder> factory)
+PresetList::PresetList(std::span<const FactoryFolder> factory, OwnPresets& own, AppContext& context)
+    : families(factory), ownPresets(own), songSounds(context)
+{
+}
+
+PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own, AppContext& context)
     : PresetList(builtIn, own)
 {
-    families = factory;
     songSounds.emplace(context);
 }
 
@@ -49,7 +52,8 @@ std::vector<SoundFolder> PresetList::folders() const
     std::vector<SoundFolder> all;
     if (songSounds)
         all.push_back({SoundFolder::Kind::song});
-    all.push_back({SoundFolder::Kind::defaults});
+    if (!hasFactoryFolders())
+        all.push_back({SoundFolder::Kind::defaults});
     for (const auto& family : families)
         all.push_back({SoundFolder::Kind::defaults, family.name});
     for (auto& name : ownPresets.folders())

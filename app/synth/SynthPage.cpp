@@ -13,7 +13,7 @@ constexpr int saveWidth = 68;
 constexpr int holdWidth = 94;
 
 constexpr auto howToSave =
-    "Keeps your changes in the sound that this one came from. A sound from Defaults goes into This song.";
+    "Keeps your changes in the sound that this one came from. A factory sound goes into This song.";
 constexpr auto howToSaveAs = "Keeps this sound under a name, in this song or in a folder of your own";
 constexpr auto whySaveIsOff =
     "Off while you are drawing a wave that has no name yet. Select an empty slot to go on with it.";
