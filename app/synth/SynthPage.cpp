@@ -8,12 +8,11 @@ namespace iconsequence {
 
 namespace {
 constexpr int titleGap = 4;
-constexpr int gapBetweenGroups = 14;
-constexpr int saveWidth = 60;
-constexpr int saveAsWidth = 78;
+constexpr int saveWidth = 48;
+constexpr int saveAsWidth = 66;
 constexpr int drumWidth = 72;
 constexpr int arpWidth = 60;
-constexpr int holdWidth = 110;
+constexpr int holdWidth = 94;
 
 constexpr auto howToSave =
     "Keeps your changes in the sound that this one came from. A sound from Defaults goes into This song.";
@@ -211,7 +210,7 @@ public:
             component.setBounds(area.removeFromLeft(width));
             area.removeFromLeft(gapAfter);
         };
-        place(picker, InstrumentPicker::width, gapBetweenGroups);
+        place(picker, InstrumentPicker::width, look::size::gap);
         naming.setBounds(area);
         folderNaming.setBounds(area);
 
@@ -225,15 +224,15 @@ public:
             hint.setBounds(area);
             return;
         }
-        placeLast(hold, holdWidth, look::size::gap);
+        placeLast(hold, holdWidth, titleGap);
         namingWave.setBounds(area);
         if (knobs.isVisible())
-            placeLast(knobs, 64, look::size::gap);
-        placeLast(arp, arpWidth, look::size::gap);
-        placeLast(drum, drumWidth, look::size::gap);
+            placeLast(knobs, 54, titleGap);
+        placeLast(arp, arpWidth, titleGap);
+        placeLast(drum, drumWidth, titleGap);
         placeLast(saveAs, saveAsWidth, titleGap);
-        placeLast(save, saveWidth, look::size::gap);
-        place(set, look::size::touchTarget, look::size::gap);
+        placeLast(save, saveWidth, titleGap);
+        place(set, look::size::touchTarget, titleGap);
         place(previous, look::size::touchTarget, titleGap);
         next.setBounds(area.removeFromRight(look::size::touchTarget));
         area.removeFromRight(titleGap);
