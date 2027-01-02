@@ -24,16 +24,16 @@ TEST_CASE("Factory folders run from clean tones to rough, moving sounds")
     CHECK(soundScore(triangle) + 40 < soundScore(harsh));
 
     const std::array recipes{factory::kick, factory::snare, factory::hat, factory::crash,
-                             factory::bass, factory::lead, factory::pad};
-    const std::array<std::vector<std::string_view>, 7> additions{{
+                             factory::bass, factory::lead, factory::pad, factory::arp};
+    const std::array<std::vector<std::string_view>, 8> additions{{
         {"Kick"},
         {"Snare", "Clap"},
         {"Hat"},
         {"Cymbal"},
         {"Round Bass", "Buzz Bass", "Wobble Bass"},
-        {"New Sound", "Square Lead", "Thin Lead", "Slide Lead", "Pluck", "Toy Bell", "Arcade Major",
-            "Arcade Minor", "Laser"},
+        {"New Sound", "Square Lead", "Thin Lead", "Slide Lead", "Pluck", "Toy Bell", "Laser"},
         {"Small Organ", "Slow Choir", "Major Pad", "Minor Pad"},
+        {"Arcade Major", "Arcade Minor"},
     }};
     REQUIRE(factoryFolders().size() == recipes.size());
     for (std::size_t f = 0; f < recipes.size(); ++f) {

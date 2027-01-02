@@ -332,11 +332,11 @@ TEST_CASE("Factory folders preview every sound and select it on release without 
     REQUIRE_FALSE(presets.problemWithFolderName("Lead"));
     const auto folders = ListRig::buttonsIn(*viewsIn(page).at(0));
     REQUIRE(ListRig::namesOn(folders)
-            == "This song, Kick, Snare, Hat, Crash, Bass, Lead, Pad, Custom 1, Kick (yours)");
+            == "This song, Kick, Snare, Hat, Crash, Bass, Lead, Pad, Arp, Custom 1, Kick (yours)");
     auto time = juce::Time::currentTimeMillis();
     size_t index = 1;
     for (const auto family :
-         {Family::kick, Family::snare, Family::hat, Family::crash, Family::bass, Family::lead, Family::pad}) {
+         {Family::kick, Family::snare, Family::hat, Family::crash, Family::bass, Family::lead, Family::pad, Family::arp}) {
         auto& folder = *folders.at(index++);
         REQUIRE(ListRig::isInView(&folder));
         folder.onClick();

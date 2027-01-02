@@ -107,7 +107,7 @@ TEST_CASE("Tab goes through the folders, then the sounds, then the buttons besid
                 way.add(button->getButtonText());
             rig.type(juce::KeyPress{juce::KeyPress::tabKey});
         }
-        CHECK(way.joinIntoString(", ") == "This song, Kick, Snare, Hat, Crash, Bass, Lead, Pad, Custom 1, "
+        CHECK(way.joinIntoString(", ") == "This song, Kick, Snare, Hat, Crash, Bass, Lead, Pad, Arp, Custom 1, "
                                           "Low, My Bass, Edit, New folder, Rename, Delete");
     }
 }

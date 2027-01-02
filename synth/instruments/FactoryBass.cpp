@@ -248,10 +248,6 @@ std::vector<Preset> bass()
             {{"waveform", "saw"}, {"sub_level", 42.0}, {"cutoff", 880.0}, {"lfo_target", "volume"},
                 {"lfo_shape", "ramp"}, {"lfo_sync", "on"}, {"lfo_steps", "4_steps"}, {"lfo_amount", -76.0},
                 {"release", 90.0}, {"volume", 0.8}}),
-        low("Stepped Arp",
-            {{"waveform", "saw"}, {"arpeggio", "on"}, {"arpeggio_2", 12.0}, {"arpeggio_speed", "1_per_step"},
-                {"cutoff", 940.0}, {"resonance", 28.0}, {"sweep_to_cutoff", 2.0}, {"sweep_time", 90.0},
-                {"decay", 240.0}, {"sustain", 42.0}, {"release", 60.0}, {"volume", 0.78}}),
         low("Dark Organ",
             {{"waveform", "organ"}, {"sub_level", 36.0}, {"cutoff", 620.0}, {"attack", 14.0},
                 {"release", 210.0}, {"volume", 0.82}}),
@@ -389,9 +385,6 @@ std::vector<Preset> bass()
         low("Night Bounce",
             {{"waveform", "bump"}, {"cutoff", 620.0}, {"decay", 270.0}, {"sustain", 50.0}, {"release", 90.0},
                 {"sweep_to_pitch", -7.0}, {"sweep_time", 64.0}}),
-        low("Octave Runner",
-            {{"waveform", "triangle"}, {"cutoff", 4100.0}, {"decay", 115.0}, {"sustain", 74.0}, {"release", 20.0},
-                {"arpeggio", "on"}, {"arpeggio_2", 12.0}, {"arpeggio_speed", "1_per_step"}}),
     };
 }
 
