@@ -16,12 +16,13 @@ inline Song makeNewProject()
         OwnColour colour;
     };
     constexpr Starter starters[]{
-        {Family::kick, "Iron Heel", {0xc4, 0x78, 0x00}},
-        {Family::snare, "Copper Crack", {0xff, 0x55, 0x00}},
+        {Family::kick, "Steel Toe", {0xc4, 0x78, 0x00}},
+        {Family::snare, "Woody Backbeat", {0xff, 0x55, 0x00}},
         {Family::hat, "Crisp Closed", {0xff, 0xe6, 0x00}},
-        {Family::bass, "Synth Glide", {0x80, 0x00, 0xff}},
-        {Family::lead, "Chiptune Pulse", {0x00, 0xd6, 0x40}},
-        {Family::lead, "Copper Saw", {0xff, 0x00, 0xff}},
+        {Family::bass, "Picked Saw", {0x80, 0x00, 0xff}},
+        {Family::lead, "Game Square", {0x00, 0xd6, 0x40}},
+        {Family::lead, "Square Song", {0xff, 0x00, 0xff}},
+        {Family::arp, "Pixel Arp", {0x00, 0xbf, 0xff}},
     };
 
     Song song = makeNewSong();
