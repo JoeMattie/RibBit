@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/CellSelection.h"
 #include "../options/Toggles.h"
 #include "GlideLines.h"
 #include "GridLayout.h"
@@ -17,6 +18,7 @@ struct GridPicture {
     std::optional<SlotPosition> armed; // The automation note on the back that takes what the person moves.
     SlotPosition cursor;
     SlotRect selection;
+    std::optional<CellSelection> cells{}; // Confirmed cells behind an added box, or a selection with gaps.
     look::ColourName selectorColour = &look::Skin::active;
     std::optional<int> playheadStep; // Empty when the playhead is in another pattern, or is the line on top.
     PlayheadStyle playheadStyle = PlayheadStyle::box;

@@ -1,4 +1,5 @@
 #include "GridPicture.h"
+#include "../controls/CellOutline.h"
 #include "SlotMarks.h"
 
 #include <cmath>
@@ -229,7 +230,7 @@ void drawBrightPart(juce::Graphics& g, const GridLayout& layout, const Frame& fr
 // selects lights up.
 std::optional<juce::Colour> selectionTintIn(const GridPicture& picture)
 {
-    if (picture.selection == SlotRect::single(picture.cursor) && !picture.isBoxBeingDrawn)
+    if ((picture.cells || picture.selection == SlotRect::single(picture.cursor)) && !picture.isBoxBeingDrawn)
         return std::nullopt;
     return selectionColourIn(picture).withAlpha(0.3f);
 }
@@ -237,6 +238,11 @@ std::optional<juce::Colour> selectionTintIn(const GridPicture& picture)
 // Lies under the notes, so that they stay easy to read.
 void paintSelectionTint(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
+    if (picture.cells) {
+        g.setColour(look::colourOf(picture.selectorColour).withAlpha(0.3f));
+        for (const auto box : picture.cells->rectangles())
+            g.fillRect(layout.slots({box.getY(), box.getX(), box.getHeight(), box.getWidth()}));
+    }
     if (const auto tint = selectionTintIn(picture)) {
         g.setColour(*tint);
         g.fillRoundedRectangle(layout.slots(picture.selection).reduced(1.0f), 5.0f);
@@ -282,12 +288,27 @@ std::vector<Frame> framesIn(const GridPicture& picture)
     if (picture.liftedFrom)
         return {{*picture.liftedFrom, look::colour::outline}, {picture.selection, colour}};
     std::vector<Frame> frames;
-    if (picture.selection != SlotRect::single(picture.cursor))
-        frames.push_back({picture.selection, colour});
-    frames.push_back({SlotRect::single(picture.cursor), colour});
+    if (!picture.cells || picture.isBoxBeingDrawn) {
+        if (picture.selection != SlotRect::single(picture.cursor))
+            frames.push_back({picture.selection, colour});
+        frames.push_back({SlotRect::single(picture.cursor), colour});
+    }
     if (picture.strokeFrame)
         frames.push_back({*picture.strokeFrame, look::colour::ribbitRed});
     return frames;
+}
+
+void paintConfirmedCells(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
+{
+    if (!picture.cells)
+        return;
+    const auto bounds = [&](int step, int track) {
+        auto slot = layout.slot({track, step});
+        if (picture.cells->contains(step, track + 1))
+            slot.setBottom(layout.slot({track + 1, step}).getY());
+        return slot;
+    };
+    paintCellOutline(g, *picture.cells, bounds, look::colourOf(picture.selectorColour));
 }
 
 // The box and the dash mark a whole step. The line glides, so it is a component of its own on top of the grid.
@@ -330,6 +351,7 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
     paintEndOfPattern(g, layout, picture, playedSteps, pixels);
     if (picture.playheadStep)
         paintPlayhead(g, layout, picture);
+    paintConfirmedCells(g, layout, picture);
     for (const auto& frame : framesIn(picture)) {
         drawDarkPart(g, layout, frame);
         drawBrightPart(g, layout, frame);
@@ -343,6 +365,7 @@ void paintFramesOverLine(juce::Graphics& g, const GridLayout& layout, const Grid
     const juce::Graphics::ScopedSaveState state{g};
     if (line.isEmpty() || !g.reduceClipRegion(line))
         return;
+    paintConfirmedCells(g, layout, picture);
     for (const auto& frame : framesIn(picture))
         if (g.clipRegionIntersects(layout.slots(frame.slots).expanded(outlineReach).getSmallestIntegerContainer()))
             drawBrightPart(g, layout, frame);

@@ -1015,6 +1015,17 @@ void Workspace::select(const SlotRect& rect)
     showVelocityOfNoteAtCursor();
 }
 
+void Workspace::selectCells(const CellSelection& selection)
+{
+    const auto box = selection.activeBox();
+    const SlotRect rect{box.getY(), box.getX(), box.getHeight(), box.getWidth()};
+    followedInHistory.reset();
+    closeChord();
+    forgetPlaceOfCopy();
+    carryCursorTo({rect.track, rect.step}, rect, MoveBy::hand, &selection);
+    showVelocityOfNoteAtCursor();
+}
+
 void Workspace::selectWriteTrack(int track)
 {
     const SlotPosition target{track, cursorPosition.step};
@@ -3213,13 +3224,17 @@ void Workspace::forgetPlaceOfCopy()
             clip->from.reset();
 }
 
-void Workspace::carryCursorTo(SlotPosition position, const SlotRect& newSelection, MoveBy by)
+void Workspace::carryCursorTo(SlotPosition position, const SlotRect& newSelection, MoveBy by,
+                              const CellSelection* selection)
 {
-    if (cursorPosition == position && selectedSlots == newSelection)
+    const auto next = selection ? *selection : CellSelection{{newSelection.step, newSelection.track,
+                                                             newSelection.steps, newSelection.tracks}};
+    if (cursorPosition == position && selectedSlots == newSelection && cells == next)
         return;
     closeChord();
     const bool endsHalfDone = forgetHalfDone();
     cursorPosition = position;
+    cells = next;
     selectedSlots = newSelection;
     if (isArmed() && by == MoveBy::hand)
         armingChanged();

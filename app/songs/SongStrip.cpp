@@ -83,7 +83,8 @@ class SongStrip::Columns final : public juce::Component, public juce::TooltipCli
 public:
     explicit Columns(SongStrip& owner) : strip(owner)
     {
-        for (auto* box : std::initializer_list<juce::Component*>{&blockFrame, &liftedColumn, &liftedSlot, &dropMark}) {
+        for (auto* box : std::initializer_list<juce::Component*>{&confirmed, &blockFrame, &liftedColumn,
+                                                                &liftedSlot, &dropMark}) {
             box->setAlwaysOnTop(true);
             addChildComponent(box);
         }
@@ -120,7 +121,7 @@ public:
     void mouseDrag(const juce::MouseEvent& event) override { strip.drag(event); }
     void mouseUp(const juce::MouseEvent& event) override { strip.release(event); }
 
-    BlockFrame blockFrame;
+    BlockFrame confirmed, blockFrame;
     ColumnBox liftedColumn;
     SlotBox liftedSlot;
     DropMark dropMark; // Above what is dragged, which would cover it.
@@ -418,6 +419,8 @@ std::optional<SongStrip::PressKind> SongStrip::kindOfPress(const juce::MouseEven
     if (part.place < 0)
         return std::nullopt;
     const auto button = buttonOf(event);
+    if (part.row && SelectionKeys::atPress(event).add)
+        return PressKind::tap;
     if (part.row && event.source.isMouse() &&
         (button == PressButton::middle || (button == PressButton::left && event.mods.isCtrlDown())))
         return PressKind::editClick;
@@ -488,6 +491,7 @@ void SongStrip::press(const juce::MouseEvent& event)
                  .dragStart = event.position,
                  .dragNow = event.position,
                  .pressed = PressTime::of(event),
+                 .selectionKeys = state.openSelection ? SelectionKeys{} : SelectionKeys::atPress(event),
                  .dragsSelection = !inSelectMode && isPlainLeft && event.source.isMouse() && !isFinger(event) &&
                                    *kind == PressKind::tap && inSelection,
                  .startedInSelectMode = inSelectMode,
@@ -1019,6 +1023,13 @@ void SongStrip::release(const juce::MouseEvent& event)
     finish(done, event);
 }
 
+CellSelection SongStrip::currentCells() const
+{
+    if (state.cells)
+        return *state.cells;
+    return CellSelection{{state.shownPlace, state.selectedRow.value_or(0), 1, 1}};
+}
+
 void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
 {
     if (done.stroke && done.hasMoved) {
@@ -1036,10 +1047,14 @@ void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
         else
             onPaintRepeats(slotOf(done.from), done.to.place);
     } else if (done.drawsBlock) {
-        if (const auto block = blockDrawnBy(done))
-            onSelectBlock(*block);
-        else
+        if (const auto block = blockDrawnBy(done)) {
+            auto cells = currentCells();
+            const bool add = done.selectionKeys.extend && done.selectionKeys.add;
+            cells.select(cellBox(*block), {std::min(done.from.place, count() - 1), *done.from.row}, add);
+            onSelectCells(cells, !add);
+        } else if (!done.selectionKeys.add) {
             onEndBlock();
+        }
     } else if (done.drawsGroup()) {
         onSelectGroup(done.sweptPlaces());
     } else if (done.number) {
@@ -1048,6 +1063,12 @@ void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
     } else if (done.hasMoved) {
         if (!done.changesNothing())
             drop(done);
+    } else if (done.from.row && (done.selectionKeys.extend || done.selectionKeys.add)) {
+        if (done.from.place < count()) {
+            auto cells = currentCells();
+            cells.click({done.from.place, *done.from.row}, done.selectionKeys.extend, done.selectionKeys.add);
+            onSelectCells(cells, false);
+        }
     } else if (done.kind == PressKind::secondPress && !canBeDragged(done.from)) {
         if (!done.hasLeft)
             onDoubleClickEmpty({std::min(done.from.place, count()), *done.from.row});
@@ -1192,6 +1213,12 @@ void SongStrip::showBox()
             columns->blockFrame.show(*block, look, selectorColour);
         columns->blockFrame.setVisible(block.has_value());
     };
+    const bool adding = held && held->drawsBlock && held->selectionKeys.extend && held->selectionKeys.add;
+    columns->confirmed.setVisible(adding);
+    if (adding) {
+        const auto cells = currentCells();
+        columns->confirmed.show(patternBlock(cells.bounds()), BlockFrame::Look::done, selectorColour, cells);
+    }
     if (held && held->drawsBlock)
         return show(blockDrawnBy(*held), BlockFrame::Look::drawn);
     if (state.openSelection)
@@ -1212,8 +1239,13 @@ void SongStrip::showBox()
             --block.places.last;
         return show(block, BlockFrame::Look::repeated);
     }
-    if (!held || !held->isLifted || !held->box)
-        return show(state.block, BlockFrame::Look::done);
+    if (!held || !held->isLifted || !held->box) {
+        if (!state.cells || !state.cells->hasGaps())
+            return show(state.block, BlockFrame::Look::done);
+        columns->blockFrame.show(patternBlock(state.cells->bounds()), BlockFrame::Look::done, selectorColour, state.cells);
+        columns->blockFrame.setVisible(true);
+        return;
+    }
     const bool landsInSlots = held->hasRoom && !held->isBetween;
     const auto look = !held->copies                                      ? BlockFrame::Look::moved
                       : *held->copies == CopyOfPattern::withNewNumber ? BlockFrame::Look::cloned
@@ -1290,6 +1322,8 @@ ColumnFace SongStrip::columnFace(int place) const
             slot.isGap = here == slotOf(held->to) && landsInSlot;
             slot.copies = slot.isGap ? held->copies : std::nullopt;
         }
+        if (state.cells)
+            slot.isSelected = false;
         if (slot.isSelected)
             slot.selectorColour = selectorColour;
     }
