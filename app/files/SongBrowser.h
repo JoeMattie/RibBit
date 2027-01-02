@@ -110,7 +110,8 @@ public:
     // For tests, which have to wait for it.
     bool isWorking() const
     {
-        return isReading || isReadingHome || checking.isWaiting() || comparing.isWaiting() || isMoving;
+        return isReading || isReadingHome || checking.isWaiting() || comparing.isWaiting() ||
+               comparingFolder.isWaiting() || isMoving;
     }
 
 private:
@@ -133,7 +134,7 @@ private:
     Path homeFolder() const;
     void leave();
     void stopChecking();
-    void showWaysOut();
+    void showWaysOut(bool isChosenFolder = false);
     void read();
     void show(const FolderContents&);
     void makeRows();
@@ -195,7 +196,7 @@ private:
 
     DriveWait forFolder, forSong, forMove;
     FolderReader reader, homeReader;
-    LatestAnswer checking, comparing, lookingToMove;
+    LatestAnswer checking, comparing, comparingFolder, lookingToMove;
     const std::shared_ptr<int> life = std::make_shared<int>(); // For the desk, which can answer when this is gone.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongBrowser)
