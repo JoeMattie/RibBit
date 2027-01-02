@@ -321,7 +321,7 @@ public:
         place(views, bounds.footerViews);
         views.piano.onClick = [this] {
             if (footer == Footer::instrument)
-                return returnToPlaying(Exit::cancel);
+                return returnToPlaying(Exit::set);
             keyboard.showPiano();
             if (footer == Footer::effects)
                 showMixer(mixerLayout, false);
@@ -387,7 +387,8 @@ public:
 
     void returnToPlaying(Exit choice) override
     {
-        if (choice == Exit::set && beforeEdit.surface != KeyboardArea::PlayingState::Surface::pads)
+        if (choice == Exit::set && beforeEdit.surface != KeyboardArea::PlayingState::Surface::pads &&
+            context.editor.song().findInstrument(context.workspace.instrument()))
             beforeEdit.instrument = context.workspace.instrument();
         keyboard.restorePlayingState(beforeEdit);
         closePanel();
@@ -556,11 +557,11 @@ public:
             return false;
         closeDrawer();
 
-        const auto closeAllOverlays = [this] {
+        const auto closeAllOverlays = [this](Exit choice) {
             if (isWindowOpen)
                 closePanel();
             if (footer == Footer::instrument)
-                returnToPlaying(Exit::cancel);
+                returnToPlaying(choice);
             if (other != nullptr)
                 closePanel();
             if (mixer != nullptr)
@@ -573,14 +574,14 @@ public:
                 files.openSongWindow();
             return files.isSongWindowOpen();
         case mcp::ViewPanel::piano:
-            closeAllOverlays();
+            closeAllOverlays(Exit::set);
             keyboard.showPiano();
             context.workspace.showSide(PatternSide::notes);
             refreshFooter();
             files.refreshButtons();
             return true;
         case mcp::ViewPanel::automation:
-            closeAllOverlays();
+            closeAllOverlays(Exit::cancel);
             context.workspace.showSide(PatternSide::automation);
             return context.workspace.side() == PatternSide::automation;
         case mcp::ViewPanel::instruments:
