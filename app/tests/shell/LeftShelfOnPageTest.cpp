@@ -615,6 +615,27 @@ TEST_CASE("the piano bank steps the selected pattern number or the note pitch wi
     CHECK_FALSE(down.isEnabled());
 }
 
+TEST_CASE("a Pattern Grid box disables both pattern number buttons on the piano bank")
+{
+    PageWithButtons rig;
+    auto& strip = find<juce::Component>(rig.page, "Song");
+    rig.clickAt(strip, {42, 22});
+    auto& up = find(rig.page, "Increase pattern number");
+    auto& down = find(rig.page, "Decrease pattern number");
+    rig.clickAt(up, up.getLocalBounds().toFloat().getCentre());
+    REQUIRE(up.isEnabled());
+    REQUIRE(down.isEnabled());
+    rig.window.changeKeys(juce::ModifierKeys::shiftModifier);
+    rig.window.pressAt(strip, {42.5f, 23.5f}, rig.time += 1000);
+    rig.window.dragTo(strip, {42.5f, 46.5f}, rig.time += 100);
+    rig.window.releaseAt(strip, {42.5f, 46.5f}, rig.time += 100);
+    rig.window.changeKeys(0);
+    deliverMessages();
+    REQUIRE(find(rig.page, "Delete").getButtonText() == "DELETE BOX");
+    CHECK_FALSE(up.isEnabled());
+    CHECK_FALSE(down.isEnabled());
+}
+
 TEST_CASE("forward Delete removes only the active pattern selection")
 {
     for (const auto& [box, computer] : {std::pair{false, false}, {false, true}, {true, false}, {true, true}}) {
