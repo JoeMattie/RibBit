@@ -1111,8 +1111,7 @@ EffectKind pumper()
                                       percent)}},
             {{setting<&Pumper::shift>(
                 "shift", "Shift",
-                "Below 0% each dip comes earlier. Above 0% it comes later. Reverse swaps these directions unless a "
-                "Sidechain track starts the dips",
+                "Earlier dips (-), later (+). Reverse swaps them if Sidechain is off",
                 signedPercent)}},
             {{setting<&Pumper::sidechain>("sidechain", "Sidechain",
                                           "The track whose notes start the dips, also while muted", trackOrOff)}},
