@@ -469,6 +469,24 @@ TEST_CASE("Escape brings back a setting of the song exactly, and before the firs
     }
 }
 
+TEST_CASE("rejected or erased volume digits leave the song at its resting value")
+{
+    PlayingMixer rig;
+    rig.playTo(5.5);
+    auto& number = rig.number("Track 3");
+    number.showEditor();
+    auto* editor = number.getCurrentTextEditor();
+    REQUIRE(editor != nullptr);
+    SUBCASE("rejected character after the displayed number")
+    {
+        editor->moveCaretToEnd(false);
+        editor->insertTextAtCaret("x");
+    }
+    SUBCASE("empty field") { editor->deleteBackwards(false); }
+    number.hideEditor(false);
+    CHECK(rig.track(2) == 80);
+}
+
 TEST_CASE("a typed volume is simply that number, also the one on the screen")
 {
     const std::vector<std::pair<juce::String, int>> cases{{"55", 55}, {"40", 40}, {"80", 80}, {"", 20}};
