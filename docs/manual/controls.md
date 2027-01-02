@@ -39,6 +39,7 @@ The context bar between the grids has more room for editing commands now that **
 - In the Pattern Grid, **Clone** creates an independent pattern. **Repeat** shares the pattern number.
 - Tap **Tempo**, **Shuffle**, or a selected note’s **Velocity** or [**Offset**](write-notes.md#delay-a-note) to leave a slider open. Its buttons change the value one step at a time.
 - Drag up to increase the value or down to decrease it. A temporary vertical slider appears. Release to keep the change or press Escape to restore the previous value. A sideways drag shows a temporary horizontal slider. On touchscreens, [close Tempo before you adjust Shuffle](playback.md#change-tempo-and-shuffle).
+- [**Graph**](automation.md#edit-automation-points) in the Automation Grid shows one colored line per automated control. The graph stays open when you switch grids.
 - **Automation** turns the pattern over. Select an empty Automation cell and click **New** between the grids to add an event, and use **WRITE** beside **Follow** to record control changes. See [Record a control change](automation.md#record-a-control-change).
 
 ![After Cut, the cursor is on step 2. Paste and Wrap appear between Cut and All.](../images/paste-wrap.png)
