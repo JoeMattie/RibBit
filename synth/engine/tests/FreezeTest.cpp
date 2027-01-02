@@ -1,6 +1,8 @@
 // Freeze of a reverb in a song that plays: by hand and by an automation note. What it does to the sound itself has tests
 // in synth/mix/tests/ReverbEffectTest.cpp.
 
+#include "core/edit/MoveEffect.h"
+#include "core/edit/SongCommands.h"
 #include "core/model/Racks.h"
 #include "synth/engine/tests/AutomationRig.h"
 
@@ -170,6 +172,23 @@ TEST_CASE("of a hand and an automation note, the last one counts")
     CHECK_FALSE(rig.isFrozen());
     rig.run(8);
     CHECK(rig.isFrozen());
+}
+
+TEST_CASE("a frozen reverb lets sound in again after a rack edit loses the held sound")
+{
+    Song song = songWithReverb(0);
+    song.patterns[0].automation[{3, 2}].changes = {{freezeOfFirst, "on"}};
+    Rig rig(song);
+    rig.play();
+    rig.run(4);
+    REQUIRE(rig.isFrozen());
+    SUBCASE("bypass") { std::get<Reverb>(song.effects[0]).isOn = false; }
+    SUBCASE("move") { REQUIRE(moveEffect(0, 1).change(song).ok()); }
+    SUBCASE("remove") { REQUIRE(setEffect(0, Delay{}).change(song).ok()); }
+    rig.song = playable(song);
+    rig.run(1);
+    CHECK_FALSE(rig.isFrozen());
+    CHECK_FALSE(rig.isFrozen(1));
 }
 
 TEST_CASE("a reverb that is taken out while it is held is not held when it comes back")
