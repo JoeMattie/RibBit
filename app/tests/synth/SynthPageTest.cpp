@@ -1358,6 +1358,7 @@ TEST_CASE("the strip opens the page, and closing it in the middle of anything is
     };
     press("Instrument Edit");
     auto& page = test::find<SynthPage>(view, "Edit instrument");
+    test::press(page, "Edit");
     CHECK(page.getWidth() == 1248);
     CHECK(page.titleRow().getHeight() == look::size::touchTarget);
 

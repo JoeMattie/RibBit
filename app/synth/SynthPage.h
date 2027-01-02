@@ -27,6 +27,7 @@ public:
     juce::Component& titleRow() override;
     bool goBack() override; // From drawing a wave.
     void show(Shows);
+    void toggleSounds(PanelHost&);
 
     void resized() override;
 

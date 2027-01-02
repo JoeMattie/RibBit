@@ -24,6 +24,7 @@ struct SoundPage : Rig {
         app.toggles.set(Toggle::twoRowKeyboard, true);
         app.toggles.setComputerKeysPlayNotes(true);
         window.setWantsKeyboardFocus(true); // As the real one does.
+        click(page, "Instrument Edit");
         buttonSaying("Edit").onClick();
         deliverMessages();
     }
@@ -233,7 +234,7 @@ TEST_CASE("the keys for the octave work beside an open panel, but not while a nu
 
 TEST_CASE("a panel or the drawer that opens or closes while keys are held leaves no note behind")
 {
-    for (const char* button : {"Mixer", "Options", "About", "Edit"}) {
+    for (const char* button : {"Mixer", "Options", "About", "Piano"}) {
         CAPTURE(juce::String(button));
         SoundPage rig;
         rig.app.workspace.setWriting(false);

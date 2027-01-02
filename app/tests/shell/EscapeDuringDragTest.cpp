@@ -39,6 +39,8 @@ struct DragPage : PageWithButtons {
         for (auto* button : all<juce::Button>())
             if (hasPanel && (button->getTitle() == panel || button->getButtonText() == panel))
                 clickAt(*button, button->getLocalBounds().toFloat().getCentre());
+        if (juce::String{panel} == "Instrument Edit")
+            clickPickerEdit();
         deliverChanges();
         song = now();
         REQUIRE(isPanelOpen() == hasPanel);

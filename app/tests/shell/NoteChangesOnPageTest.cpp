@@ -80,7 +80,8 @@ struct NotePage : PageWithButtons {
 TEST_CASE("a Length that was set in the Edit panel before Length sync is not in the list any more")
 {
     NotePage rig;
-    rig.clickText("Edit");
+    rig.clickButton("Instrument Edit");
+    rig.clickPickerEdit();
     rig.turn("Envelope Length", -1);
     REQUIRE(rig.names() == std::set<std::string>{"instrument.1.length_ms"});
     rig.turn("Envelope Length sync", 1);

@@ -555,7 +555,8 @@ TEST_CASE("pictures of the pencil on the number")
                 CHECK(savePicture(rig.page, juce::File{folder}.getChildFile(start + shown + end)).wasOk());
             };
             save("closed");
-            rig.clickText("Edit");
+            rig.clickButton("Instrument Edit");
+            rig.clickPickerEdit();
             save("open");
             find<SynthPage>(rig.page, "Edit instrument").show(SynthPage::Shows::sounds);
             rig.deliver();

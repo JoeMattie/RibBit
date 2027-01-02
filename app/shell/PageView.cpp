@@ -403,9 +403,13 @@ public:
 
     void returnToPlaying(Exit choice) override
     {
-        if (choice == Exit::set && beforeEdit.surface != KeyboardArea::PlayingState::Surface::pads &&
-            context.editor.song().findInstrument(context.workspace.instrument()))
-            beforeEdit.instrument = context.workspace.instrument();
+        const auto& song = context.editor.song();
+        const auto chosen = context.workspace.instrumentForEditing();
+        if (choice == Exit::set && song.findInstrument(chosen) && !song.trackLock &&
+            (!beforeEdit.pad || song.padInstrument(*beforeEdit.pad) != chosen)) {
+            beforeEdit.pad.reset();
+            beforeEdit.instrument = chosen;
+        }
         keyboard.restorePlayingState(beforeEdit);
         closePanel();
     }

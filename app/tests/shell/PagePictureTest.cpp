@@ -74,6 +74,12 @@ struct PageWithNotes : Rig {
     }
     ~PageWithNotes() { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }
 
+    void openEditor()
+    {
+        click(*page, "Instrument Edit");
+        pressText(find<juce::Component>(*page, "Sounds"), "Edit");
+    }
+
     std::array<float, 2048> hear()
     {
         std::array<float, 2048> left{}, right{};
@@ -166,7 +172,7 @@ TEST_CASE("pictures of the page to check by eye")
     rig.app.workspace.togglePlay();
     deliverMessages();
     rig.keepInEverySize("playing");
-    pressText(*rig.page, "Edit");
+    rig.openEditor();
     rig.keepInEverySize("playing-synth-open");
     const auto keepWith = [&](const char* control, const ControlValue& value, const juce::String& name) {
         REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, control, value)));
@@ -208,7 +214,7 @@ TEST_CASE("pictures of the two rows of controls: the mixer closed and open, the 
     rig.keepInEverySize("rows-mixer-master");
     REQUIRE(workspace.change(setMasterEffect(0, NoEffect{}))); // It has a button Edit of its own.
     rig.deliverChanges();
-    pressText(*rig.page, "Edit");
+    rig.openEditor();
     rig.keepInEverySize("rows-synth-open");
     pressText(*rig.page, "Piano");
     deliverMessages();
@@ -244,7 +250,7 @@ TEST_CASE("pictures of the arpeggiator: off, on, all at once, with the chord of 
         REQUIRE(rig.app.editor.apply(setInstrumentControl(InstrumentNumber{1}, id, value)).ok());
         deliverMessages();
     };
-    pressText(*rig.page, "Edit");
+    rig.openEditor();
     rig.keepInEverySize("arp-off");
     set("arpeggio", std::string{"on"});
     set("arpeggio_2", 4.0);
@@ -389,7 +395,7 @@ TEST_CASE("pictures of the page at half speed")
     rig.app.workspace.togglePlay();
     deliverMessages();
     rig.keepInEverySize("half-speed-playing-mixer-open");
-    pressText(*rig.page, "Edit");
+    rig.openEditor();
     rig.keepInEverySize("half-speed-playing-synth-open");
     rig.app.workspace.togglePlay();
     deliverMessages();
@@ -402,7 +408,7 @@ TEST_CASE("pictures of a wave that somebody draws: before the first stroke, in t
     PageWithNotes rig{folder.files()};
     waitForSoundsOnDisk(rig);
     HiddenWindow window{*rig.page};
-    pressText(*rig.page, "Edit");
+    rig.openEditor();
     REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "waveform", "organ")));
     deliverMessages();
     pressText(*rig.page, "Draw new");
@@ -526,7 +532,7 @@ TEST_CASE("pictures of the page while several steps are selected, so that Rotate
     pressText(*rig.page, "Rotate");
     pressText(*rig.page, "Mixer");
     rig.keepInEverySize("steps-selected-mixer-open");
-    pressText(*rig.page, "Edit");
+    rig.openEditor();
     rig.keepInEverySize("steps-selected-synth-open");
     pressText(*rig.page, "Piano");
 
@@ -573,7 +579,7 @@ TEST_CASE("pictures of the picker for the colour of an instrument")
     rig.keepInEverySize("colour-bright");
     rightClickNumber(); // Closes it.
 
-    pressText(*rig.page, "Edit");
+    rig.openEditor();
     deliverMessages();
     rightClickNumber();
     rig.keepInEverySize("colour-synth-open");
@@ -1209,8 +1215,10 @@ TEST_CASE("sound arrows and list choose presets with Instrument Edit closed and 
 
         for (const bool open : {false, true}) {
             CAPTURE(open);
-            if (open)
+            if (open) {
                 press(find(page, "Instrument Edit"));
+                press(buttonThatSays(find<juce::Component>(page, "Sounds"), "Edit"));
+            }
             press(name());
             CHECK(find(page, "Instrument Edit").getToggleState());
             CHECK_FALSE(find(page, "Piano").getToggleState());
@@ -1218,8 +1226,8 @@ TEST_CASE("sound arrows and list choose presets with Instrument Edit closed and 
             const juce::String chosen = open ? "Thin Lead" : "Square Lead";
             press(buttonThatSays(page, chosen));
             REQUIRE(current() == chosen);
-            if (!open)
-                press(find(page, "Instrument Edit"));
+            if (open)
+                press(buttonThatSays(find<juce::Component>(page, "Sounds"), "Edit"));
             else
                 press(name());
             REQUIRE(find(page, "Instrument Edit").getToggleState() == open);
@@ -1270,6 +1278,8 @@ TEST_CASE("Instrument Edit and Piano share the octave buttons and the pitch of c
             direct.lift(0);
         };
         press("Instrument Edit");
+        window.click(buttonThatSays(find<juce::Component>(page, "Sounds"), "Edit"), time += 500);
+        deliverMessages();
         keepToLookAt(page, "instrument-octaves-" + juce::String(width));
         CHECK(isInReach(buttonThatSays(page, "Knobs")));
         press("Octave down");
