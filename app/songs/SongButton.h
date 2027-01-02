@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../controls/EndedPress.h"
+#include "../controls/Icons.h"
 
 namespace iconsequence::songs {
 
@@ -14,8 +15,7 @@ public:
     // With an arrow in place of the label.
     SongButton(Arrow, const juce::String& name, const juce::String& explanation);
 
-    enum class FooterLabel { normal, repeat, remove };
-    FooterLabel footerLabel = FooterLabel::normal;
+    std::optional<Icon> footerIcon;
 
     void explain(const juce::String& newExplanation);
 
