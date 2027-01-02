@@ -1229,7 +1229,14 @@ void paintSideButtonGlow(juce::Graphics& g, const FlankGeometry& flank, SideButt
 void paintSideInNoteOutline(juce::Graphics& g, const FlankGeometry& flank, float v0Rel, float v1Rel)
 {
     g.setColour(look::colour::automation);
-    g.strokePath(flank.bandContour(v0Rel, v1Rel, -0.5f), juce::PathStrokeType{2.0f});
+    const auto outline = flank.bandContour(v0Rel, v1Rel, -0.5f);
+    g.strokePath(outline, juce::PathStrokeType{2.0f});
+    const juce::Graphics::ScopedSaveState save(g);
+    g.reduceClipRegion(outline);
+    const juce::Point<float> corner{flank.xa, flank.screenY(0, v0Rel)};
+    juce::Path filled;
+    filled.addTriangle(corner, corner.translated(9, 0), corner.translated(0, 9));
+    g.fillPath(filled);
 }
 
 void clearCache()

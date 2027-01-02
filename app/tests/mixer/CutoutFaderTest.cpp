@@ -66,6 +66,20 @@ juce::Button& buttonNamed(juce::Component& parent, const juce::String& text)
 
 } // namespace
 
+TEST_CASE("raised Mute and Solo mark automation with a filled corner")
+{
+    using namespace mixer::RaisedDeck;
+    const FlankGeometry flank{.xa = 2, .xb = 21};
+    for (const auto& [top, bottom] : {std::pair{muteV0Rel, muteV1Rel}, {soloV0Rel, soloV1Rel}}) {
+        juce::Image image{juce::Image::ARGB, 24, 165, true};
+        juce::Graphics g{image};
+        paintSideInNoteOutline(g, flank, top, bottom);
+        const int y = juce::roundToInt(flank.screenY(0, top)) + 3;
+        CHECK(image.getPixelAt(5, y).isOpaque());
+        CHECK(image.getPixelAt(12, y).isTransparent());
+    }
+}
+
 TEST_CASE("raised chassis plates align flush to group/strip borders and Master active outline")
 {
     AppLook look;
