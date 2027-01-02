@@ -181,12 +181,30 @@ public:
         const auto box = getLocalBounds().toFloat().reduced(1.0f);
         g.setColour(juce::Colour{0xff101822});
         g.fillRoundedRectangle(box, 8);
-        g.setColour(outline);
+        g.setColour(frameColour());
         g.drawRoundedRectangle(box, 8, 2);
     }
 
+    void addButton(ToolButton& button, int x)
+    {
+        button.setBounds(x, 4, buttonWidth, look::size::touchTarget);
+        addAndMakeVisible(button);
+    }
+
+    static constexpr int buttonWidth = 49;
+
 private:
+    virtual juce::Colour frameColour() const { return outline; }
     juce::Colour outline;
+};
+
+class SwitchRow final : public ViewButtonRow {
+public:
+    explicit SwitchRow(const bool& patterns) : editingPatterns(patterns) {}
+
+private:
+    juce::Colour frameColour() const override { return gridArrowColour(editingPatterns); }
+    const bool& editingPatterns;
 };
 
 class ViewButtons final : public ViewButtonRow {
@@ -198,11 +216,10 @@ public:
           edit(synth.editButton())
     {
         using Picture = ViewButton::Picture;
-        const auto place = [](juce::Component& row, ViewButton& button, Picture picture, int x) {
+        const auto place = [](ViewButtonRow& row, ViewButton& button, Picture picture, int x) {
             button.showPicture(picture);
-            button.setBounds(x, 4, 49, look::size::touchTarget);
             button.setToggleable(true);
-            row.addAndMakeVisible(button);
+            row.addButton(button, x);
         };
         place(writeRow, write, Picture::write, 5);
         place(gridRow, automation, Picture::curve, 5);
@@ -271,11 +288,17 @@ public:
         shelf.addPlayingColumn(controls.setNotesButton(), surfaces.pads, surfaces.computer, surfaces.keytar,
                                playback.metronome);
         place(shelf, bounds.shelf);
-        place(controls, bounds.controls);
-        place(edits, bounds.controls);
+        auto commands = bounds.controls;
+        constexpr int inset = 5;
+        switchRow.addButton(switchGrid, inset);
+        place(switchRow, commands.removeFromLeft(ViewButtonRow::buttonWidth + 2 * inset)
+                             .withHeight(bounds.gridViews.getHeight()));
+        commands.removeFromLeft(6);
+        place(controls, commands);
+        place(edits, commands);
         const auto& patterns = edits.getChildren();
         switchGrid.onClick = [this] { targetPatterns(!editingPatterns); };
-        controls.placeFooter({switchGrid, notes.toStart, notes.clear, notes.clone, notes.cloneToTheRight,
+        controls.placeFooter({notes.toStart, notes.clear, notes.clone, notes.cloneToTheRight,
                               selection.select, selection.rotate, playback.halfSpeed, playback.reverse},
                              {patterns.begin(), patterns.end()});
         addMouseListener(&wheel, true);
@@ -887,6 +910,7 @@ private:
         if (editingPatterns != patterns)
             switchGrid.change(patterns ? Icon::patternGrid : Icon::noteGrid, "", "Switch grid focus", switchExplanation);
         editingPatterns = patterns;
+        switchRow.repaint();
         songs.setSelectorColour(patterns ? &look::Skin::active : &look::Skin::outline);
         grid.setSelectorColour(patterns ? &look::Skin::outline : &look::Skin::active);
         switchGrid.setEnabled(context.workspace.canEditNotes());
@@ -1009,6 +1033,7 @@ private:
     ControlsArea controls{context};
     EditBar edits{songs.editButtons()};
     bool editingPatterns = false;
+    SwitchRow switchRow{editingPatterns};
     PatternSide lastSide = PatternSide::notes;
     SynthArea synth{context};
     KeyboardArea keyboard{context};

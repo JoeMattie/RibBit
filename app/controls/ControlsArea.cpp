@@ -292,18 +292,18 @@ void ControlsArea::placeFooter(FooterButtons buttons, const std::vector<juce::Co
     noteEdits = {&buttons.clear, &buttons.clone, &buttons.repeat, &cut, &copy, &paste, &wrap, &newAutomation, &selectAll};
     connectEdit(newAutomation, [this] { workspace.putAutomationNote(workspace.cursor()); });
     patternEdits = patterns;
-    sharedEdits = {&buttons.switchGrid, &buttons.select, &buttons.rotate, &glide};
+    sharedEdits = {&buttons.select, &buttons.rotate, &glide};
     for (const auto* group : {&noteEdits, &patternEdits, &sharedEdits})
         for (auto* button : *group)
             button->addComponentListener(this);
-    for (auto* button : {&buttons.switchGrid, &buttons.toStart, &buttons.clear, &buttons.clone, &buttons.repeat, &wrap,
+    for (auto* button : {&buttons.toStart, &buttons.clear, &buttons.clone, &buttons.repeat, &wrap,
                          &buttons.select, &buttons.rotate, &buttons.halfSpeed, &buttons.reverse})
         addAndMakeVisible(button);
 
     buttons.repeat.setButtonText("Repeat");
     slower.setVisible(false);
     faster.setVisible(false);
-    footer = {&buttons.switchGrid, &buttons.toStart};
+    footer = {&buttons.toStart};
     footer.insert(footer.end(), noteEdits.begin(), noteEdits.end());
     footer.insert(footer.end(), patternEdits.begin(), patternEdits.end());
     footer.insert(footer.end(), {&buttons.select, &buttons.rotate, &dragAction, &glide, &velocity, &offset, &tempo,
