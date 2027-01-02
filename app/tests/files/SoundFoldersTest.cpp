@@ -77,6 +77,20 @@ TEST_CASE("a folder called Custom 1 on the disk is part of Custom 1, and none of
     CHECK(rig.asked.empty());
 }
 
+TEST_CASE("renaming a sound in a handmade Custom 1 folder keeps it in that folder")
+{
+    FoldersRig rig;
+    const auto folder = rig.folderOnDisk("Custom 1");
+    rig.putSoundInto(folder, "Air", 0.5);
+    rig.restart();
+    REQUIRE(rig.own->rename({"Air"}, "Wind"));
+    rig.settle();
+    REQUIRE(rig.files().size() == 1);
+    CHECK(rig.files()[0].getParentDirectory() == folder);
+    rig.restart();
+    CHECK(rig.shownSounds() == "Custom 1/Wind");
+}
+
 TEST_CASE("folders with one name in two places are one in the list, and new things go into the last place")
 {
     FoldersRig rig;

@@ -772,8 +772,8 @@ private:
     // Where this sound gets a new file when it cannot keep the one that it has. `folder` can be another one than now.
     std::filesystem::path folderOf(const KnownSound& own, const std::string& folder)
     {
-        const auto place = chosenPlaceOf(own.sound);
-        if (place.empty())
+        const auto place = placeOf(own.sound.file);
+        if (place == usual.front() && place != usual.back())
             return pathOf(usual.back(), folder);
         return isSameName(folder, own.folder) ? own.sound.file.parent_path() : pathOf(place, folder);
     }
