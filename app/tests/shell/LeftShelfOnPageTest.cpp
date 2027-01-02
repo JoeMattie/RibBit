@@ -974,3 +974,27 @@ TEST_CASE("Follow moves both cursors immediately through a loop with or without 
         }
     }
 }
+
+TEST_CASE("a screen reader can press Transpose only while the button is in reach")
+{
+    PageWithButtons rig;
+    auto& up = find(rig.page, "Transpose up a semitone");
+    REQUIRE(up.isAccessible());
+    REQUIRE(up.isEnabled());
+    SUBCASE("Mixer") { rig.clickButton("Mixer"); }
+    SUBCASE("Instrument Edit") { rig.clickButton("Instrument Edit"); }
+    SUBCASE("Song") { rig.type(juce::KeyPress::escapeKey); }
+    REQUIRE(rig.isPanelOpen());
+    const auto centre = rig.page.getLocalPoint(&up, up.getLocalBounds().getCentre());
+    const bool covered = rig.page.getComponentAt(centre) != &up;
+    CAPTURE(covered);
+    if (up.isAccessible() && up.isEnabled()) {
+        juce::Component& button = up;
+        REQUIRE(button.createAccessibilityHandler()->getActions().invoke(juce::AccessibilityActionType::press));
+        deliverMessages();
+    }
+    CHECK((rig.app.editor.song() == rig.song) == covered);
+    rig.type(juce::KeyPress::escapeKey);
+    CHECK(up.isAccessible());
+    CHECK(up.isEnabled());
+}
