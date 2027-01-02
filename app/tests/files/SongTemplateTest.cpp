@@ -312,6 +312,27 @@ TEST_CASE("first run ships _template.rib without overwriting user edits")
     }
 }
 
+TEST_CASE("New from File in Y survives a round trip to X before the first edit")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    writeSongFile(folders.songs.getChildFile("Groove.rib"), customTemplateSong("Groove", "Bo", 148));
+    TemplateSession session{folders, disk.folder.getChildFile("test.settings")};
+    session.desk.show(WhichSong::b);
+    session.openSongWindow();
+    session.selectRowNamed("Groove");
+    session.click(session.button("New from File"));
+    REQUIRE(session.waitUntil([&] { return session.songWindow() == nullptr && !session.desk.isLookingAtDisk(); }));
+    REQUIRE(session.app.editor.song().tempo == Tempo{148});
+
+    session.desk.show(WhichSong::a);
+    REQUIRE(session.desk.songInView() == WhichSong::a);
+    session.desk.show(WhichSong::b);
+    CHECK(session.app.editor.song().tempo == Tempo{148});
+    CHECK(session.desk.file() == juce::File{});
+    CHECK_FALSE(session.desk.hasUnsavedChanges());
+}
+
 TEST_CASE("New from File starts a detached untitled song whose Save never overwrites the source file")
 {
     const test::TemporaryFolder disk;
