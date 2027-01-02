@@ -97,6 +97,36 @@ TEST_CASE("the list of sounds has the folders on the left, the sounds beside the
     }
 }
 
+TEST_CASE("the factory sound picker lines up its three actions with the preset rows")
+{
+    for (const auto size : sizes) {
+        CAPTURE(size.x);
+        ListPage rig{size};
+        rig.clickInList("Kick");
+        rig.clickInList("Soft Pillow");
+        REQUIRE(rig.inList("Soft Pillow").getToggleState());
+        const auto edit = rig.areaOf("Edit");
+        const auto custom = rig.areaOf("Custom");
+        CHECK(rig.inList("Set Instrument").getWidth() < ButtonShelf::sideWidth);
+        CHECK(rig.inList("Custom").getWidth() > 74);
+        CHECK(rig.inList("Soft Pillow").getWidth() > 101);
+        CHECK(rig.areaOf("Soft Pillow").getY() == edit.getY());
+        CHECK(rig.areaOf("Soft Pillow").getHeight() == edit.getHeight());
+        CHECK(custom.getRight() < edit.getX());
+        for (const auto& [action, mode] :
+             {std::pair{"Edit", "Custom"}, {"New folder", "Sound"}, {"Set Instrument", "A-Z"}}) {
+            const auto button = rig.areaOf(action);
+            const auto sort = rig.areaOf(mode);
+            CHECK(button.getX() == edit.getX());
+            CHECK(button.getWidth() == edit.getWidth());
+            CHECK(button.getY() == sort.getY());
+            CHECK(button.getBottom() == sort.getBottom());
+            CHECK(rig.inList(action).getHeight() >= look::size::touchTarget);
+            CHECK(rig.page.getLocalBounds().contains(button));
+        }
+    }
+}
+
 TEST_CASE("Set Instrument leaves a New folder draft in place until the name is finished")
 {
     for (const auto size : sizes) {

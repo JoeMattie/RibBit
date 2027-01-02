@@ -301,10 +301,10 @@ void SoundList::refresh(const std::optional<SoundFolder>& folderToSaveIn)
 void SoundList::resized()
 {
     auto area = getLocalBounds();
-    side.setBounds(area.removeFromRight(Shelf::sideWidth));
+    side.setBounds(area.removeFromRight(152));
     area.removeFromRight(look::size::gap);
     if (!instruments->isVisible()) {
-        auto modes = area.removeFromRight(74).withTrimmedTop(Shelf::headingHeight);
+        auto modes = area.removeFromRight(84).withTrimmedTop(Shelf::headingHeight);
         const int row = modes.getHeight() / Shelf::rowsInView;
         for (auto* button : {&custom, &soundOrder, &alphabetic})
             button->setBounds(modes.removeFromTop(row).withTrimmedBottom(Shelf::gapBetweenButtons));
