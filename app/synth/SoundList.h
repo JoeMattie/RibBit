@@ -25,6 +25,7 @@ class SoundList final : public juce::Component {
 public:
     SoundList(OpenInstrument&, NotePreview&, juce::PropertySet&);
 
+    juce::TextButton setInstrument{"Set Instrument"};
     std::function<void()> onDone;
     std::function<void()> onRename;
     std::function<void(const std::string& folder)> onRenameFolder;

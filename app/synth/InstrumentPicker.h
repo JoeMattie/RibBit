@@ -17,6 +17,7 @@ public:
     static constexpr int width = 220;
     static constexpr int stripWidth = 192;
 
+    int copyWidth() const { return copy.getWidth(); }
     void refresh();
     void resized() override;
 

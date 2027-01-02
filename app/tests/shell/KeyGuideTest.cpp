@@ -395,6 +395,15 @@ TEST_CASE("every hotkey badge matches a live visible control with no stray 4 or 
         CHECK(rig.capOn("Octave up") == "]");
         rig.pointAtNotes();
 
+        rig.clickButton("Sound: " + juce::String(rig.app.editor.song().instruments.front().name));
+        REQUIRE(rig.button("Set Instrument").isShowing());
+        rig.pointAtLogo();
+        checkEveryCapMatchesLiveVisibleControl(rig);
+        CHECK(rig.capOn("Octave down") == "[");
+        CHECK(rig.capOn("Octave up") == "]");
+        rig.pointAtNotes();
+        rig.clickButton("Close");
+
         rig.clickButton("Edit");
         rig.workspace.select(SlotRect::spanning(GuidePage::start, {1, 6}));
         rig.workspace.copy();

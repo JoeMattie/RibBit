@@ -31,7 +31,8 @@ juce::TextLayout questionIn(juce::Rectangle<float> room, const juce::String& que
 }
 } // namespace
 
-ListSide::ListSide(Texts itsTexts) : texts(std::move(itsTexts)), done(texts.done, texts.whereDoneLeads)
+ListSide::ListSide(Texts itsTexts, juce::Button* confirmation)
+    : texts(std::move(itsTexts)), done(texts.done, texts.whereDoneLeads), confirm(confirmation)
 {
     setMouseClickGrabsKeyboardFocus(false); // Or a click between the buttons leads it to the way back.
     heading.setFont(look::font::label());
@@ -54,6 +55,8 @@ ListSide::ListSide(Texts itsTexts) : texts(std::move(itsTexts)), done(texts.done
     addAndMakeVisible(heading);
     addAndMakeVisible(newFolder);
     addAndMakeVisible(done);
+    if (confirm)
+        addChildComponent(confirm);
     addChildComponent(rename);
     addChildComponent(remove);
 }
@@ -80,6 +83,8 @@ void ListSide::refresh(const juce::String& whatListIsFor, bool isSaving, bool ca
         showWhatIsInHand(owned);
     done.setVisible(!isSaving);
     done.setEnabled(canBeDone);
+    if (confirm)
+        confirm->setEnabled(canBeDone);
     showHeading();
 }
 
@@ -96,6 +101,10 @@ void ListSide::showHeading()
 {
     const auto hasRoom = longWords().isEmpty();
     newFolder.setVisible(hasRoom);
+    if (confirm) {
+        confirm->setVisible(hasRoom && done.isVisible());
+        resized();
+    }
     repaint();
     heading.setText(hasRoom && said.isNotEmpty() ? said : usualHeading, juce::dontSendNotification);
 }
@@ -146,13 +155,20 @@ void ListSide::resized()
     const auto takeRow = [&] {
         return area.removeFromTop(rowHeight).withTrimmedBottom(ButtonShelf::gapBetweenButtons);
     };
-    done.setBounds(takeRow());
-    newFolder.setBounds(takeRow());
-    auto ownRow = takeRow();
-    questionArea = newFolder.getBounds().withTop(done.getBottom() + 1).withBottom(ownRow.getY() - 1);
-    rename.setBounds(ownRow.removeFromLeft((ownRow.getWidth() - ButtonShelf::gapBetweenButtons) / 2));
-    ownRow.removeFromLeft(ButtonShelf::gapBetweenButtons);
-    remove.setBounds(ownRow);
+    const auto pairIn = [](juce::Rectangle<int> row, juce::Button& left, juce::Button& right) {
+        left.setBounds(row.removeFromLeft((row.getWidth() - ButtonShelf::gapBetweenButtons) / 2));
+        right.setBounds(row.withTrimmedLeft(ButtonShelf::gapBetweenButtons));
+    };
+    const auto first = takeRow(), second = takeRow(), third = takeRow();
+    if (confirm && confirm->isVisible()) {
+        pairIn(first, done, newFolder);
+        confirm->setBounds(second);
+    } else {
+        done.setBounds(first);
+        newFolder.setBounds(second);
+    }
+    questionArea = second.withTop(first.getBottom() + 1).withBottom(third.getY() - 1);
+    pairIn(third, rename, remove);
 }
 
 void ListSide::showWhatIsInHand(const std::optional<Owned>& owned)

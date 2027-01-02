@@ -1318,6 +1318,14 @@ TEST_CASE("Piano plays the instrument selected in Instrument Edit with or withou
         call("select_instrument", R"({"instrument":6})");
         REQUIRE(rig.workspace.instrumentForEditing().value() == 6);
         SUBCASE("Piano button") { rig.clickButton("Piano"); }
+        SUBCASE("Picker Close")
+        {
+            rig.clickButton("Close");
+            const auto state = callTool(server.boundPort(), ++request, "get_view_state");
+            CHECK(state["result"]["structuredContent"]["activeView"] == "piano");
+            const auto list = callTool(server.boundPort(), ++request, "list_instruments");
+            CHECK(static_cast<int>(list["result"]["structuredContent"]["selectedInstrument"]) == 6);
+        }
         SUBCASE("Piano over MCP") { call("set_view", R"({"view":"piano"})"); }
         SUBCASE("FX Shelf then Piano")
         {

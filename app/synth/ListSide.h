@@ -30,7 +30,7 @@ public:
         juce::String afterDelete;
         juce::String afterDeleteFolder;
     };
-    explicit ListSide(Texts);
+    explicit ListSide(Texts, juce::Button* confirm = nullptr);
 
     // Set all of these.
     std::function<void()> onDone, onNewFolder;
@@ -63,6 +63,7 @@ private:
     juce::Label heading;
     juce::TextButton newFolder{"New folder"};
     juce::TextButton done;
+    juce::Button* const confirm;
     juce::TextButton rename{"Rename"};
     juce::TextButton remove;
     DeliberatePress deleting{remove};

@@ -633,13 +633,11 @@ void KeyboardArea::paint(juce::Graphics& g)
 juce::Component& KeyboardArea::entryButtons()
 {
     int x = 0;
-    const auto place = [&](ToolButton& button, int width) {
+    for (auto* button : {&octaveDown, &octaveUp}) {
         entryStrip.addAndMakeVisible(button);
-        button.setBounds(x, 0, width, look::size::touchTarget);
-        x += width + look::size::gap;
-    };
-    place(octaveDown, 72);
-    place(octaveUp, 72);
+        button->setBounds(x, 0, look::size::touchTarget, look::size::touchTarget);
+        x += look::size::touchTarget + look::size::gap;
+    }
     entryStrip.setSize(x - look::size::gap, look::size::touchTarget);
     return entryStrip;
 }
@@ -658,8 +656,8 @@ void KeyboardArea::resized()
         showPads.setBounds(top.removeFromRight(look::size::touchTarget + gap).withTrimmedLeft(gap));
         computerKeys.setBounds(top.removeFromRight(look::size::touchTarget + gap).withTrimmedLeft(gap));
         keytar.setBounds(top.removeFromRight(look::size::touchTarget + gap).withTrimmedLeft(gap));
-        octaveDown.setBounds(top.removeFromLeft(buttonWidth));
-        octaveUp.setBounds(top.removeFromRight(buttonWidth));
+        octaveDown.setBounds(top.removeFromLeft(top.getHeight()));
+        octaveUp.setBounds(top.removeFromRight(top.getHeight()));
     }
     if (scale.isVisible()) {
         constexpr int rootWidth = 66;

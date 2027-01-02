@@ -1,5 +1,6 @@
 #include "SynthPage.h"
 #include "../controls/MeantSwitch.h"
+#include "../controls/ToolButton.h"
 #include "InstrumentKnobs.h"
 #include "ToText.h"
 #include "core/edit/InstrumentCommands.h"
@@ -8,10 +9,7 @@ namespace iconsequence {
 
 namespace {
 constexpr int titleGap = 4;
-constexpr int saveWidth = 48;
-constexpr int saveAsWidth = 66;
-constexpr int drumWidth = 72;
-constexpr int arpWidth = 60;
+constexpr int saveWidth = 68;
 constexpr int holdWidth = 94;
 
 constexpr auto howToSave =
@@ -43,6 +41,7 @@ public:
                 const ControlInfo* switchedControl = nullptr)
         : MeantSwitch(name), instrument(openInstrument), isOn(askIt), setOn(switchIt)
     {
+        look::putLabelAbove(*this);
         placeNow = [this, switchedControl]() -> SoundSwitchPlace {
             const auto here = switchedControl != nullptr ? instrument.controlHere(*switchedControl) : std::nullopt;
             return {instrument.soundHere(), here ? here->note : std::nullopt, (instrument.*isOn)()};
@@ -115,6 +114,8 @@ public:
             }
             context.panels.returnToPlaying(PanelHost::Exit::set);
         };
+        close.setSignColour(&look::Skin::ribbitRed);
+        close.onClick = [&context] { context.panels.returnToPlaying(PanelHost::Exit::set); };
         save.setTitle("Save sound"); // The song has a Save too.
         drum.setTooltip("Marks this sound as a drum. It changes nothing you hear: transposing leaves drums alone.");
         arp.setTooltip(toText(controlInfo(Control::arpeggio).explanation));
@@ -129,7 +130,7 @@ public:
         };
 
         for (auto* component : std::initializer_list<juce::Component*>{&picker, &set, &previous, &name, &next, &save,
-                                                                       &saveAs, &drum, &arp, &hold})
+                                                                       &saveAs, &drum, &arp, &hold, &close})
             addAndMakeVisible(component);
         addChildComponent(knobs);
         addChildComponent(hint);
@@ -224,15 +225,16 @@ public:
             hint.setBounds(area);
             return;
         }
+        placeLast(close, look::size::touchTarget, titleGap);
         placeLast(hold, holdWidth, titleGap);
         namingWave.setBounds(area);
         if (knobs.isVisible())
             placeLast(knobs, 54, titleGap);
-        placeLast(arp, arpWidth, titleGap);
-        placeLast(drum, drumWidth, titleGap);
-        placeLast(saveAs, saveAsWidth, titleGap);
+        placeLast(arp, look::size::touchTarget, titleGap);
+        placeLast(drum, look::size::touchTarget, titleGap);
+        placeLast(saveAs, saveWidth, titleGap);
         placeLast(save, saveWidth, titleGap);
-        place(set, look::size::touchTarget, titleGap);
+        place(set, picker.copyWidth(), titleGap);
         place(previous, look::size::touchTarget, titleGap);
         next.setBounds(area.removeFromRight(look::size::touchTarget));
         area.removeFromRight(titleGap);
@@ -247,7 +249,8 @@ public:
 
     std::function<void()> onNamingEnd;
     // Tapped by the page's user, handled by the page.
-    SoundNameButton name;
+    SoundNameButton name{"Sound", SoundNameButton::Room::header};
+    juce::TextButton set{"Set"};
     juce::TextButton knobs{"Knobs"};
     juce::TextButton save{"Save"};
     juce::TextButton saveAs{"Save as"};
@@ -280,7 +283,7 @@ private:
         naming.setVisible(soundToName && !isNamingFolder());
         namingWave.setVisible(!isNaming() && drawing.isOn());
         for (auto* component :
-             std::initializer_list<juce::Component*>{&set, &previous, &name, &next, &save, &saveAs, &drum, &arp})
+             std::initializer_list<juce::Component*>{&set, &previous, &name, &next, &save, &saveAs, &drum, &arp, &close})
             component->setVisible(!choosing && !isNaming() && !drawing.isOn());
         hold.setVisible(!choosing && !isNaming()); // One wants to hear what one draws.
         resized();
@@ -291,7 +294,7 @@ private:
     std::optional<NamedSound> soundToName;
     bool showsFolderNaming = false;
     InstrumentPicker picker;
-    juce::TextButton set{"Set"};
+    ToolButton close{Icon::clear, "Close", "Close", "Return to playing without assigning a pad"};
     SoundArrow previous, next;
     SoundSwitch drum{"Drum", instrument, &OpenInstrument::isDrum, &OpenInstrument::setDrum};
     SoundSwitch arp{"Arp", instrument, &OpenInstrument::isArpeggiatorOn, &OpenInstrument::setArpeggiator,
@@ -334,6 +337,8 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
         const auto folder = open.value_or(whereToSave);
         startSavingAs(folder, instrument.suggestName(folder));
     };
+    sounds.setInstrument.onClick = title->set.onClick;
+    sounds.setInstrument.setTooltip(title->set.getTooltip());
     sounds.onDone = [this] { show(Shows::controls); };
     sounds.onRename = [this] { startRenaming(); };
     sounds.onNewFolder = [this] { startNewFolder(); };
