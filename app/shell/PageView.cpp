@@ -156,14 +156,19 @@ public:
     explicit EditBar(SongsArea::EditButtons patterns)
     {
         setTitle("Edit target");
-        patterns.repeat.footerLabel = songs::SongButton::FooterLabel::repeat;
-        patterns.remove.footerLabel = songs::SongButton::FooterLabel::remove;
         setInterceptsMouseClicks(false, true);
-        for (auto* button : {&patterns.addNew, &patterns.clone, &patterns.repeat, &patterns.remove,
-                             &patterns.copy, &patterns.pasteClones, &patterns.pasteRepeats}) {
-            look::setSmallWords(*button);
+        const auto add = [this](songs::SongButton& button, Icon icon) {
+            button.footerIcon = icon;
+            look::setSmallWords(button);
             addChildComponent(button);
-        }
+        };
+        add(patterns.addNew, Icon::automationNote);
+        add(patterns.clone, Icon::clone);
+        add(patterns.repeat, Icon::cloneToTheRight);
+        add(patterns.remove, Icon::clear);
+        add(patterns.copy, Icon::copy);
+        add(patterns.pasteClones, Icon::paste);
+        add(patterns.pasteRepeats, Icon::paste);
     }
 
     void showTarget(bool patterns, PatternSide side)
