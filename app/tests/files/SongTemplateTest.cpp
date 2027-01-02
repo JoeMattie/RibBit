@@ -259,6 +259,28 @@ TEST_CASE("Set Default in Songs persists the template for New and app startup, a
     }
 }
 
+TEST_CASE("A portable default template follows the app folder to a new location")
+{
+    const test::TemporaryFolder disk;
+    const auto settings = disk.folder.getChildFile("test.settings");
+    auto folders = disk.appFolders();
+    folders.home = disk.folder.getChildFile("Before");
+    folders.songs = folders.home.getChildFile("Songs");
+    const auto song = folders.songs.getChildFile("Custom.rib");
+    writeSongFile(song, customTemplateSong("Custom", "Bo", 148));
+    {
+        TemplateSession session{folders, settings};
+        session.desk.setDefaultTemplate(song);
+    }
+    const auto moved = disk.folder.getChildFile("After");
+    REQUIRE(folders.home.moveFileTo(moved));
+    folders.home = moved;
+    folders.songs = moved.getChildFile("Songs");
+    TemplateSession restarted{folders, settings};
+    CHECK(restarted.desk.defaultTemplate() == folders.songs.getChildFile("Custom.rib"));
+    CHECK(restarted.app.editor.song().tempo == Tempo{148});
+}
+
 TEST_CASE("missing or unreadable default template falls back cleanly to the built-in starter song")
 {
     const test::TemporaryFolder disk;
