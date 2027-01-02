@@ -2056,38 +2056,53 @@ void SongDesk::openNameWindow(const NameToSuggest& name, std::function<void(cons
         last = [inside = lastFolders.findInside(places.inUse(), name.folderSetting)] { return inside; };
     const auto isForExport = &name.folder != &forSongs;
     const auto song = isForExport ? std::filesystem::path{} : name.own.keeper->file();
-    background.run(
-        [this, name, fromTitle, places, hasChoice, last, song, chosenForSongs = forSongs.places().chosen] {
-            // As long as the data of the song has two names, its drive needs a repair before anything new goes there.
-            const auto needsRepair = !song.empty() && sharesItsData(disk, song) == true;
-            const auto isUsable = [&](const juce::File& folder) {
-                return takesNewFiles(disk, folder) &&
-                       !(needsRepair && disk.numberOfDrive(pathTo(folder)) == disk.numberOfDrive(song.parent_path()));
-            };
-            const auto staysThere = name.besides == juce::File{} || liesIn(name.besides, chosenForSongs);
-            const auto besides = staysThere ? name.besides : lastFolders.besides(name.besides);
-            if (isUsable(besides.getParentDirectory()))
-                return freeNameLike(besides);
-            const auto ifUsable = [&](const juce::File& folder) { return isUsable(folder) ? folder : juce::File{}; };
-            const auto usual = lastFolders.forNewFiles(places.usual);
-            const auto folder = hasChoice ? folderToStartIn({ifUsable(last()), ifUsable(places.inUse())}, usual)
-                                          : folderToStartIn({ifUsable(lastFolders.forNewFiles(last()))}, usual);
-            return freeNameLike(folder.getChildFile(besides == juce::File{} ? fromTitle : besides.getFileName()));
-        },
-        [this, name, then = std::move(then)](const juce::File& suggestion) {
-            windows->chooseWhereToSave(
-                name.heading, suggestion, [this, name, then](const std::optional<FileToWrite>& chosen) {
-                    isChoosingFile = false;
-                    changed();
-                    if (chosen && chosen->mayReplace)
-                        lookInto(chosen->file,
-                                 [this, name, then](const Place& place) { chooseWithPlace(name, then, place); });
-                    else
-                        then(chosen ? std::optional{Place{chosen->file, {}}} : std::nullopt);
-                    doWhatWaits();
-                    saveAtLast();
-                });
-        });
+    const auto suggest = [&usedDisk = disk, usedFolders = lastFolders, beside = name.besides, fromTitle, places,
+                          hasChoice, last, song, chosenForSongs = forSongs.places().chosen] {
+        // As long as the data of the song has two names, its drive needs a repair before anything new goes there.
+        const auto needsRepair = !song.empty() && sharesItsData(usedDisk, song) == true;
+        const auto isUsable = [&](const juce::File& folder) {
+            return takesNewFiles(usedDisk, folder) &&
+                   !(needsRepair && usedDisk.numberOfDrive(pathTo(folder)) == usedDisk.numberOfDrive(song.parent_path()));
+        };
+        const auto staysThere = beside == juce::File{} || liesIn(beside, chosenForSongs);
+        const auto besides = staysThere ? beside : usedFolders.besides(beside);
+        if (isUsable(besides.getParentDirectory()))
+            return freeNameLike(besides);
+        const auto ifUsable = [&](const juce::File& folder) { return isUsable(folder) ? folder : juce::File{}; };
+        const auto usual = usedFolders.forNewFiles(places.usual);
+        const auto folder = hasChoice ? folderToStartIn({ifUsable(last()), ifUsable(places.inUse())}, usual)
+                                      : folderToStartIn({ifUsable(usedFolders.forNewFiles(last()))}, usual);
+        return freeNameLike(folder.getChildFile(besides == juce::File{} ? fromTitle : besides.getFileName()));
+    };
+    const auto chosenFile = [this, name, then](const std::optional<FileToWrite>& chosen) {
+        isChoosingFile = false;
+        changed();
+        if (chosen && chosen->mayReplace)
+            lookInto(chosen->file, [this, name, then](const Place& place) { chooseWithPlace(name, then, place); });
+        else
+            then(chosen ? std::optional{Place{chosen->file, {}}} : std::nullopt);
+        doWhatWaits();
+        saveAtLast();
+    };
+    const auto show = [this, heading = name.heading, chosenFile](const juce::File& suggestion) {
+        windows->chooseWhereToSave(heading, suggestion, chosenFile);
+    };
+    if (song.empty())
+        return background.run(suggest, show);
+
+    // Finding a suggestion can wait forever on the open song's drive. No write has begun.
+    waitForName.changed = [this, chosenFile] {
+        findName.forget();
+        waitForName.end();
+        workspace.say("Save as could not start because the drive did not answer.");
+        chosenFile(std::nullopt);
+    };
+    waitForName.begin(browsed, true);
+    findName.ask(suggest, [this, show](const juce::File& suggestion) {
+        waitForName.end();
+        waitForName.changed = {};
+        show(suggestion);
+    });
 }
 
 void SongDesk::chooseWithPlace(const NameToSuggest& name, std::function<void(const std::optional<Place>&)> then,
