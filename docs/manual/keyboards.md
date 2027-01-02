@@ -10,7 +10,7 @@ The keyboard at the bottom right plays the current instrument and, with **Write*
 
 ## Play and write with Write
 
-Shared **Write** sits right of **Options** with its own red outline beside the green **Automation**, **RACK**, and **Mixer** cluster. Solid red writes notes in Piano or control changes in Automation. An unlit pencil outline means you can play without changing the song. A new song starts with **Write** on; opening a song, reopening it at launch, or recovering it turns **Write** off so you can play along safely (after opening a saved song, choosing **New** also leaves **Write** off). Changing the selection, switching grids, or stopping playback keeps **Write** as you set it.
+Shared **WRITE** sits beside **Follow** in the top row. Solid red writes notes in Piano or control changes in Automation. An unlit pencil outline means you can play without changing the song. A new song starts with **WRITE** on; opening a song, reopening it at launch, or recovering it turns **WRITE** off so you can play along safely (after opening a saved song, choosing **New** also leaves **WRITE** off). Changing the selection, switching grids, or stopping playback keeps **WRITE** as you set it.
 
 - With **Write** on, pressing a key writes a note at the cursor in the **Note Grid** and plays it.
 - With **Write** off, pressing a key plays it and changes no note.
@@ -34,7 +34,7 @@ The piano is shown by default. Click a white or black key to play it. **Octave**
 
 For example, choose **C** and **Hungarian Minor**. Between E♭ and F♯, the two black keys play E and F. Choose **Off** for the standard piano layout. Only Keytar has a **Scale only** switch.
 
-![RibBit 0.1.83 main window with Piano in C Major, the four-column playing panel at lower left, and shared Write right of Options.](../images/main-window.png)
+![RibBit 0.1.85 main window with Piano in C Major, the four-column playing panel at lower left, and WRITE beside Follow in the top row.](../images/main-window.png)
 
 With **Computer Keys** on in the rightmost column of the playing panel, the computer keyboard plays the on-screen piano on the lowest two rows of letters, as the **Keytar** rows do. Letters appear on the keys that the computer keys play. The letters follow the same sequence of pitches from the first C in view, even when the key colours change. With the standard layout, they play these keys.
 

@@ -12,7 +12,7 @@ Use **Follow** to write the notes and chords you play on the steps where you hea
 
 1. Choose the row where the notes should go by clicking a slot on it in the **Note Grid**. The cursor follows the music along that row while you record. For a chord, the first key goes on that row and the others on the rows below it. With **Arp** on, the keys of a chord go into one arp note on that row.
 2. Turn on **Follow** beside **Loop** at the top right. **Follow** moves the cursor with playback in either grid even with **Write** off, catches up mid-loop, and stays on when you switch grids. Playback stays stopped until you press **Play**.
-3. Check that shared **Write** right of **Options** is solid red. A new song starts with **Write** on; opening, reopening at launch, or recovering a song turns **Write** off so you can play along safely.
+3. Check that **WRITE** beside **Follow** is solid red. A new song starts with **WRITE** on; opening, reopening at launch, or recovering a song turns **WRITE** off so you can play along safely.
 4. Press **Play**, or the space bar. Play the keys: the piano on the screen, the **Keytar** rows, the computer keys with **Computer Keys** on, or a MIDI keyboard.
 5. Play a note or hold several keys together, and let them go where the stops should be. Each note goes on the step where you hear it, and each gets its own stop where you let it go. With **Arp** on, keys held together are one arp note and its stop, with the whole chord in it. The lowest key is the note itself and comes first.
 6. Press **Stop** to end both the song and the take. The last note is kept, with its stop, even when you press **Stop** right after it. Turning **Follow** or **Write** off ends the take first, and the song plays on.

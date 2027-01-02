@@ -12,7 +12,7 @@ This reference lists keys, mouse drags, and wheel actions. For the steps that us
 
 | Input | Action |
 | --- | --- |
-| **Switch grid focus** | The upper miniature and up arrow turn green for the Pattern Grid. The lower miniature and down arrow turn red for the Note Grid. The inactive miniature stays white. Click to switch grids without losing either selection. |
+| **Switch grid focus** | The button stays the same size at the left edge. Its outline and arrow are green for the Pattern Grid and red for the Note Grid. Click to switch grids without losing either selection. |
 | Wheel starting outside the single selected cell | Scroll even when the pointer crosses the selection. Leaving the cell ends a wheel edit. |
 | **Previous sound** or **Next sound** | In **Instrument Edit**, hold to preview immediately. Release on the arrow to select or off it to cancel. |
 | Tab or Shift+Tab in **Instruments** | Scroll the focused folder into view. Return opens it. |
@@ -141,7 +141,7 @@ One notch of the wheel over a number or its bar changes an ordinary value by exa
 
 ## Editing and playback hotkeys
 
-Hover over the RibBit logo at the top left to open the **Hotkey Hover Guide**. Badges follow the current controls. The direction pad has no **4** or **5** badges. Both keys still work. The table groups shortcuts by keyboard position.
+Hover over the RibBit logo at the top left to open the **Hotkey Hover Guide**. Badges follow the current controls. The direction pad has no **4** or **5** badges. Both keys still work. **Undo** (F3) sits below **Follow**. **Redo** (F4) sits below **WRITE**. The table groups shortcuts by keyboard position.
 
 | | 1 | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- | --- |
@@ -158,11 +158,11 @@ Hover over the RibBit logo at the top left to open the **Hotkey Hover Guide**. B
 - After you type a number, such as a tempo, click into the notes before you use 1 to 5. The number pad plays nothing and presses no button.
 - With Ctrl, Alt, or Cmd held, no editing hotkey does anything. Shift only applies to **To start**.
 
-![The guide shows playback and editing keys, with no badges above the direction pad.](../images/hotkeys.png)
+![The 0.1.83 guide shows the key badges before WRITE moved to the top row.](../images/hotkeys.png)
 
 ## Computer keyboard notes
 
-Turn on **Computer Keys** in the rightmost column of the playing panel to make the computer keyboard play notes. Turn on shared **Write** right of **Options** as well to write them at the cursor.
+Turn on **Computer Keys** in the rightmost column of the playing panel to make the computer keyboard play notes. Turn on **WRITE** beside **Follow** as well to write them at the cursor.
 
 | Keyboard layout | Keys |
 | --- | --- |

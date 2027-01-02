@@ -23,7 +23,7 @@ Open **RACK** with **Mixer** off to edit automation below the rack. Each four-tr
 3. Click an automation note to see what it changes. Its slot says what it changes, such as **Cutoff**, or how many controls it changes when there is more than one. The detail panel at the bottom left—below **Break** and **Metro**—has room for each control, its value, and any condition. Its tooltip lists them too. Press **×** beside an entry to remove it individually. Piano keeps **Auto Step**.
 4. The **Edit** panel and the **Mixer** show the same values. Each control that the note changes has a purple edge and stands at the value of the note. The controls the note does not change stay as the song has them. If the note changes another instrument than the open one, that instrument opens. When you turn back to the front of the pattern, your instrument from before is open again.
 
-![An empty Automation cell selected with New between the grids, Break and Metro at the lower left, and shared Write right of Options.](../images/automation-new.png)
+![An empty Automation cell selected with New between the grids, Break and Metro at the lower left, and WRITE beside Follow in the top row.](../images/automation-new.png)
 
 You do not need **Write** on to see or edit controls the note already holds. Turn a purple control to change the note. Right-click a purple control to take it out of the note. This includes the oscillator buttons **1** to **4** when they have a purple edge, the points on the small screen and in the spectrum of **Voodoo FX 3000** (EQ), its **Type** slider on any band when it has a purple edge, and its purple **Edit** button. A right click on a purple **Type**, **Freq**, **Gain**, **Q**, **Slope**, **Shift** or **Threshold** slider takes only that setting out of the note. A right click on a purple **Stereo**, **Middle** or **Sides** key takes the part out too; **Solo** is live only and never goes into a note. **Band** only chooses which band the pedal shows, so it is never purple and never in a note. A right click on a purple point takes its band out. If a selected note changes a band that the pedal does not show, **Edit** has a purple edge; a right click on it takes those changes out of the note. One **Undo** brings them back. In the Synth panel, when you switch **Sync** in an automation note, the **Length** or **Speed** that no longer counts leaves the note too. It stays when another automation note switches back to it without a value of its own. A note from an older song may still hold such a value until you press the × beside it. A right-click on a purple **Sync** takes the **Length** or **Speed** with it only when nothing else keeps it counting. For an effect in the **Mixer**, both values stay in the note, and the list says "only with Sync on" or "only with Sync off" for the two **Speeds** of **Dolphin Jumper** (Pumper) and of **Milkshake** (Tremolo), and for **Gap** of **Deep Ocean** (Reverb). Beside **Gain** of a **Voodoo FX 3000** (EQ) band that is on a pass or off, or that another note makes so, the list says "only with Shelf or Bell"; beside **Slope** it says "only with a Pass", beside **Shift** "only with a Shelf", and other settings of a band that is off say "not while Type is Off".
 
@@ -33,18 +33,20 @@ An automation note makes no sound and changes nothing until the song reaches its
 
 ## Record a control change
 
-Piano and Automation share one **Write** switch right of **Options**, with its own red outline beside **Automation**, **RACK**, and **Mixer**, so it stays reachable even with the FX Shelf open. Changing the selection, switching grids, or stopping playback keeps **Write** as you set it. Opening, reopening, or recovering a song turns **Write** off; after opening a saved song, choosing **New** leaves **Write** off.
+Piano and Automation share the **WRITE** button beside **Follow** in the top row. You can reach it with the **FX Shelf** open. Changing the selection, switching grids, or stopping playback keeps **WRITE** as you set it. Opening, reopening, or recovering a song turns **WRITE** off; after opening a saved song, choosing **New** leaves **WRITE** off.
 
 Finish drawing a wave first. Turning on **Write** on a new automation note cancels an unfinished stroke. When **Undo** removes a new automation note, **Redo** restores the note without restoring canceled wave strokes; if you change **Width** between strokes, a canceled stroke can still return ([#1671](https://github.com/JoeMattie/RibBit/issues/1671)).
 
 1. Choose the write track by its number.
-2. Turn on shared **Write** right of **Options**. In Automation, you can audition sounds with the keys while recording changes by moving controls.
+2. Turn on **WRITE** beside **Follow**. In Automation, you can audition sounds with the keys while recording changes by moving controls.
 3. With **Follow** off or playback stopped, select a step and drag a control or pedal. The drag edits the selected step.
 4. To record live, turn on **Follow** and **Write** and press **Play**. **Follow** moves the cursor with playback in either grid (even with **Write** off), catches up mid-loop, and stays on when you switch grids.
 5. Drag a pedal or synth control during playback to record changes on each passing step. Unchanged values leave empty steps alone.
 6. Pause between two sweeps. Stop and listen back for a steady value during the pause. Shared notes can glide or jump instead.
 
 With **Write** on in Automation during playback, you hear each change immediately. While you drag, your setting takes priority over recorded automation for that control. When you let go, recorded automation resumes.
+
+![Follow lights green and WRITE lights red above Undo and Redo in Automation.](../images/automation-follow.png)
 
 ## Record an EQ sweep
 
@@ -56,7 +58,7 @@ With **Write** on in Automation during playback, you hear each change immediatel
 
 ## Record controls into a selected step
 
-1. Select an automation slot at the cursor and turn on shared **Write** right of **Options**.
+1. Select an automation slot at the cursor and turn on **WRITE** beside **Follow**.
 2. Move a control. It goes into the automation event at the selected step, not into the song. While **Write** is on in Automation, the active event is highlighted and each control it changes has a purple edge. The detail panel at the bottom left lists what it holds.
 3. Turn **Write** off when you want to edit the song's base settings again.
 

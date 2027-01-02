@@ -6,11 +6,11 @@ tags: [mixer, effects]
 
 # Mix tracks
 
-These steps cover RibBit 0.1.84 on desktop. Shared **Write** sits right of **Options** with its own red outline beside the green **Automation**, **RACK**, and **Mixer** cluster, so you can toggle it even while editing Automation with the FX Shelf open. **Automation**, **RACK**, and **Mixer** switch independently inside that green outline. Two stacked green and red units mark **RACK**. The lower row has the same green outline, with a green musical note and two red waves for **Instrument Edit**. The **FX Shelf** frog gains a red border and a red tongue when selected. See [Browser window](browser-window.md) for the web controls.
+These steps cover RibBit 0.1.85 on desktop. Shared **WRITE** sits beside **Follow** in the top row, so you can toggle it even while editing Automation with the FX Shelf open. **Automation**, **RACK**, and **Mixer** switch independently inside that green outline. Two stacked green and red units mark **RACK**. The lower row has the same green outline, with a green musical note and two red waves for **Instrument Edit**. The **FX Shelf** frog gains a red border and a red tongue when selected. See [Browser window](browser-window.md) for the web controls.
 
 Use **Mixer** for faders, mute, and solo. Open **RACK** for shared sends, group effects, and Master effects. See [Tracks, sounds, and mixing](tracks-and-sounds.md) for the order in which the controls affect the sound.
 
-![RibBit 0.1.83 Mixer with track 1 selected and the Note Grid above the faders.](../images/mixer.png)
+![RibBit 0.1.85 Mixer with track 1 selected and the Note Grid above the faders.](../images/mixer.png)
 
 See [the six pedals added in test 73](test-73-pedals.md) for controls, pictures, and presets.
 

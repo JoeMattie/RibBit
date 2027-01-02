@@ -1,16 +1,16 @@
 ---
 type: reference
-title: Version notes and 0.1.84 changes
+title: Version notes and 0.1.85 changes
 tags: [releases, compatibility]
 ---
 
-# Version notes and 0.1.84 changes
+# Version notes and 0.1.85 changes
 
-The desktop sections cover [RibBit 0.1.84](https://github.com/JoeMattie/RibBit/releases/tag/0.1.84). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
+The desktop sections cover [RibBit 0.1.85](https://github.com/JoeMattie/RibBit/releases/tag/0.1.85). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
 
 ## Browser window
 
-The [browser window](https://joemattie.github.io/RibBit/) and desktop app both show **0.1.84** inside the top-left logo. The [browser publication](https://github.com/JoeMattie/RibBit/actions/runs/53237302509) used [revision b5cd22e](https://github.com/JoeMattie/RibBit/commit/b5cd22eee6d24228fda9118d467e122d31bc1827). All 28 published files matched their expected hashes. The browser check passed in Chrome. The local MCP server is desktop only.
+The [browser window](https://joemattie.github.io/RibBit/) and desktop app both show **0.1.85** inside the top-left logo. The [browser window build](https://github.com/JoeMattie/RibBit/actions/runs/53239946815) used the same [commit as the desktop release](https://github.com/JoeMattie/RibBit/commit/21aa2a8c51b69c30896ba4fb8e8f11adbe645b6d). The local MCP server is desktop only.
 
 - Local recovery restores songs X and Y. **Song** opens and downloads native `.rib` files and exports WAV audio or MIDI notes. See [Browser songs and MIDI input](browser-songs.md).
 - **Connect MIDI keyboard** below the sequencer enables input with Web MIDI support, HTTPS, and permission.
@@ -21,7 +21,25 @@ The [browser window](https://joemattie.github.io/RibBit/) and desktop app both s
 
 The first beta remains available as [Classic](https://joemattie.github.io/RibBit/classic/). Use **Load** for the project saved in your browser profile or **Open** for a [downloaded `.ribweb` file](browser-projects.md).
 
+## Changes in 0.1.85
+
+- [**WRITE** sits beside **Follow**](controls.md#main-window) in the top row. **Follow** uses the same style as **Loop**. **Undo** sits below **Follow**, and **Redo** sits below **WRITE**.
+- **Playback Volume** is wider. Moving **WRITE** leaves more room for the [editing commands](controls.md#editing-bar) between the grids.
+- **Switch grid focus** keeps its size at the left edge of the bar. Its outline matches the active grid, green for patterns and red for notes.
+- The [Pattern Grid](patterns.md#choose-patterns-columns-and-rows) shows empty cells in the partial column at the right edge so you can see where to scroll.
+
+### Desktop downloads for 0.1.85
+
+The [Windows build](https://github.com/JoeMattie/RibBit/actions/runs/53239905809/attempts/2) passed on the second attempt. On Mac, 177 tests passed with one expected skip. Apple notarized the signed Mac app. Both downloads from the [release run](https://github.com/JoeMattie/RibBit/actions/runs/53245418357) matched these SHA-256 hashes.
+
+| Download | SHA-256 |
+|---|---|
+| `RibBit-0.1.85-Windows.zip` | `206730ae984d1b60f1bed4423bb007e98cf7edf869d58e7e0ec33cb5e943b148` |
+| `RibBit-0.1.85-Mac.zip` | `e00a84c1cad09d8e92ddd21fb870b096f9fa8ef381ab64c6082b195bd90b5011` |
+
 ## Changes in 0.1.84
+
+The [0.1.84 browser publication](https://github.com/JoeMattie/RibBit/actions/runs/53237302509) used [revision b5cd22e](https://github.com/JoeMattie/RibBit/commit/b5cd22eee6d24228fda9118d467e122d31bc1827). All 28 published files matched their expected hashes. The browser check passed in Chrome.
 
 - During playback with [**Write** on in Automation](automation.md#record-a-control-change), you hear changes immediately. Your drag overrides recorded automation for that control until you release it. Recorded automation then resumes.
 - On **Voodoo FX 3000** (EQ), you can [sweep a band across several steps](automation.md#record-an-eq-sweep) in one drag. The first automation note no longer interrupts the sweep.
@@ -38,7 +56,7 @@ The [Windows build](https://github.com/JoeMattie/RibBit/actions/runs/53235239840
 ## Changes in 0.1.83
 
 - In Notes and Automation, [leave **Rotate** on](write-notes.md#transpose-and-rotate) and left-drag successive boxes. Each new selection is ready to rotate when you release the mouse.
-- The [Hotkey Hover Guide](shortcuts.md#editing-and-playback-hotkeys) follows the current layout, with shared **Write** right of **Options** and **Metro** below **Auto Step**. The stray **4** and **5** badges above the direction pad are gone. The keys still step left and right.
+- The [Hotkey Hover Guide](shortcuts.md#editing-and-playback-hotkeys) follows the 0.1.83 layout, with shared **Write** right of **Options** and **Metro** below **Auto Step**. The stray **4** and **5** badges above the direction pad are gone. The keys still step left and right.
 - Desktop and web share a version number. Check the logo at the top left.
 - On desktop, [connect a local MCP client](mcp.md) through **Options** > **Settings** > **MCP**. The optional server listens only on `127.0.0.1`.
 
@@ -381,11 +399,9 @@ These changes affect test 70 and earlier builds and are kept here for readers us
 
 ## Picture sources
 
-The 0.1.83 pictures show the same control layout as 0.1.84.
+The verified 0.1.85 Mac app drew `new-song.png` offscreen with `--picture`. A locally re-signed copy drew the main window, Pattern Grid, Automation, Mixer, Options, Rotate, Paste, Instrument Edit, factory sounds, and MCP settings. The hidden window used an isolated home, muted playback, and either a new song or the invented song Pond at midnight. The desktop MCP server and accessibility actions set up the views.
 
-The verified 0.1.83 Mac package drew `new-song.png` offscreen with `--picture`. A locally re-signed copy of the same app drew the main window, Options, Mixer, Rotate selection, Hotkey Hover Guide, and MCP settings. The hidden window used an isolated home, muted playback, and the invented song Pond at midnight.
-
-The test 82 Mac package (`a7c87bc`) supplied `instrument-edit.png`, `factory-sounds.png`, `automation-selected.png`, `automation-new.png`, `paste-wrap.png`, `patterns.png`, and `song-window.png`.
+The Hotkey Hover Guide shows the 0.1.83 layout, which 0.1.84 also used. The song window picture comes from test 82 (`a7c87bc`). These pictures predate the move of **WRITE** to the top row.
 
 The Tempo slider and delayed notes are from test 80. Keytar shows C Major with **Scale only** on in test 79.
 
