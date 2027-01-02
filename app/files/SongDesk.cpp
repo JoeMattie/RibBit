@@ -483,8 +483,9 @@ void SongDesk::makeSongB()
 // As if nobody had ever shown it. So it is a new song again next time.
 void SongDesk::closeUntouchedB()
 {
-    const auto isUntouched = isBOpen && inView == &songA && songB->files(WhichSong::b).isEmpty() &&
-                             !songB->newFileWaits && !songB->keeper->hasUnsavedChanges() && !aside->hasHistory();
+    const auto isUntouched = isBOpen && inView == &songA && !songB->isNewFromFile &&
+                             songB->files(WhichSong::b).isEmpty() && !songB->newFileWaits &&
+                             !songB->keeper->hasUnsavedChanges() && !aside->hasHistory();
     if (!isUntouched || workspace.isPlayingInBackground())
         return;
     isBOpen = false;
@@ -763,7 +764,7 @@ void SongDesk::newFromFile(const juce::File& song, PressedIn pressedIn)
                             [other = song.getFileNameWithoutExtension()](const juce::String& openSong) {
                                 return questions::losesChangesByOpening(openSong, other);
                             },
-                        .closesSongWindow = true};
+                        .isNewFromFile = true};
     replaceSong(own, source);
 }
 
@@ -851,6 +852,7 @@ void SongDesk::putOnDesk(OpenSong& own, const Source& source, const ReadSong& re
     own.openSaveAs.reset(); // It was one of the song before.
     own.saveWaits = false;
     own.newFileWaits.reset();
+    own.isNewFromFile = source.isNewFromFile;
     own.savingLosesParts = read.report.losesParts;
     findFile(own); // It can have come here at an earlier start.
     openedSongs += isInView ? 1 : 0;
@@ -859,7 +861,7 @@ void SongDesk::putOnDesk(OpenSong& own, const Source& source, const ReadSong& re
     const auto isFileOpened = !read.origin.file.empty() && read.origin.recoveredIn == nullptr;
     if (isFileOpened && read.canBeSavedThere) // Or the last one that takes files would be forgotten.
         lastFolders.remember(songFolderSetting, fileOf(read.origin.file));
-    if (isInView && (isFileOpened || source.closesSongWindow))
+    if (isInView && (isFileOpened || source.isNewFromFile))
         ++openedFiles;
     if (!isInView)
         workspace.say("Opened " + source.name + " in " + questions::letterOf(placeOf(own)) + ".");
