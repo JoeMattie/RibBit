@@ -75,11 +75,22 @@ Command takeOut(std::vector<OrderSlot> patterns)
             }};
 }
 
+// A song cannot contain an empty column. Preserve the distance between clusters with a silent pattern.
+Status fillGaps(Song& song, PlaceRange range)
+{
+    for (int place = range.first; place <= range.last; ++place)
+        if (song.order.at(static_cast<std::size_t>(place)).isEmpty())
+            if (auto added = addPatternIn({place, 0}).change(song); !added)
+                return added;
+    return Done{};
+}
+
 Command move(const PatternBlock& from, const DropTarget& to)
 {
     return {"Move patterns", std::nullopt, [=](Song& song) -> Status {
-                song.order = moveBlock(std::move(song.order), from, to).order;
-                return Done{};
+                auto landed = moveBlock(std::move(song.order), from, to);
+                song.order = std::move(landed.order);
+                return fillGaps(song, landed.block.places);
             }};
 }
 
@@ -98,8 +109,9 @@ Command copy(const PatternBlock& from, const DropTarget& to, CopyOfPattern kind)
                     columns.assign(song.order.begin() + static_cast<std::ptrdiff_t>(end), song.order.end());
                     song.order.resize(end);
                 }
-                song.order = dropBlock(std::move(song.order), from, columns, to).order;
-                return Done{};
+                auto landed = dropBlock(std::move(song.order), from, columns, to);
+                song.order = std::move(landed.order);
+                return fillGaps(song, landed.block.places);
             }};
 }
 
@@ -145,6 +157,9 @@ std::optional<juce::String> Arranger::whyNot(Action action) const
 {
     if (action == Action::copyGroup) {
         const auto slot = workspace.selectedSlot();
+        if (const auto selection = selectedCells(); selection && selection->hasGaps())
+            return patternsIn(editor.song().order, selectedBlock(*selection)).empty()
+                       ? std::optional<juce::String>("Select a pattern first.") : std::nullopt;
         if (workspace.group() || (slot && !block() && patternIn(*slot)))
             return std::nullopt;
         return "Select a pattern or a group first.";
@@ -159,14 +174,15 @@ std::optional<juce::String> Arranger::whyNot(Action action) const
 void Arranger::perform(Action action, HeldSlider heldButton)
 {
     if (action == Action::copyGroup) {
-        if (workspace.group())
+        if (workspace.group() || selectedCells())
             rememberGroup();
         else if (const auto slot = workspace.selectedSlot(); slot && !block() && patternIn(*slot))
             workspace.copyPatternNotes(slot->row);
         return;
     }
-    if (const auto box = block(); box && copiesOf(action)) {
-        dropBlock(*box, rightOf(*box), copiesOf(action)); // The Workspace says why when it does not fit.
+    if (const auto selection = selectedCells(); selection && copiesOf(action)) {
+        const auto box = selectedBlock(*selection);
+        dropBlock(box, rightOf(box), copiesOf(action)); // The Workspace says why when it does not fit.
         return;
     }
     if (const auto planned = plan(action))
@@ -177,10 +193,15 @@ void Arranger::perform(Action action, HeldSlider heldButton)
 
 void Arranger::rememberGroup()
 {
-    const auto group = workspace.group();
-    if (!group)
+    if (const auto selection = selectedCells(); selection && selection->hasGaps()) {
+        const auto box = selectedBlock(*selection);
+        copied = copyPlaces(editor.song(), box.places.first, sizeOf(box.places));
+        copied.columns = columnsOf(editor.song().order, box);
+    } else if (const auto group = workspace.group()) {
+        copied = copyPlaces(editor.song(), group->first, sizeOf(*group));
+    } else {
         return;
-    copied = copyPlaces(editor.song(), group->first, sizeOf(*group));
+    }
     copiedFrom = editor.song().identity.value;
     copiedIn = desk.songInView();
     copiedInTrackLock = editor.song().trackLock;
@@ -368,7 +389,7 @@ void Arranger::rememberBlock(const PatternBlock& block)
 {
     const auto& order = editor.song().order;
     std::erase_if(blocks, [&](const BlockInOrder& then) { return isSameOrder(then.order, order); });
-    blocks.push_back({order, CellSelection{cellBox(block)}});
+    blocks.push_back({order, block.cells.value_or(CellSelection{cellBox(block)})});
     if (blocks.size() > EditorOptions{}.mostUndoSteps + 1) // One before each step that can be undone, and the last one.
         blocks.pop_front();
 }
@@ -521,8 +542,8 @@ Arranger::Plan Arranger::planToErase(std::vector<OrderSlot> patterns) const
 
 Result<Arranger::Plan> Arranger::plan(Action action) const
 {
-    if (const auto box = block(); box && !isPaste(action))
-        return planForBlock(action, *box);
+    if (const auto selection = selectedCells(); selection && !isPaste(action))
+        return planForBlock(action, selectedBlock(*selection));
     if (action == Action::remove)
         if (const auto group = deleteGroup())
             return planToRemove(*group);
@@ -574,12 +595,18 @@ Result<Arranger::Plan> Arranger::planForColumn(Action action) const
     case Action::numberUp:
         return cannot(needsOnePattern);
     case Action::pasteClones:
-    case Action::pasteRepeats:
+    case Action::pasteRepeats: {
         if (const auto reason = whyNotPaste())
             return *reason;
-        return Plan{action == Action::pasteClones ? pasteAsCopies(copied, next)
-                                                  : insertGroupInOrder(next, copied.columns),
-                    lastPasted};
+        auto paste = action == Action::pasteClones ? pasteAsCopies(copied, next)
+                                                   : insertGroupInOrder(next, copied.columns);
+        paste.change = [insert = std::move(paste.change), next, lastPasted](Song& song) -> Status {
+            if (auto done = insert(song); !done)
+                return done;
+            return fillGaps(song, {next, lastPasted});
+        };
+        return Plan{std::move(paste), lastPasted};
+    }
     case Action::copyGroup:
         break;
     }

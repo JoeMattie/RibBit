@@ -264,3 +264,33 @@ TEST_CASE("keys reach the grid when something else on the page was used last")
     window.removeChildComponent(&t.grid);
     CHECK_FALSE(window.getPeer()->handleKeyPress(KeyPress{KeyPress::rightKey}));
 }
+
+TEST_CASE("disjoint Shift Right carries both notes over the source and Undo restores the selection")
+{
+    ShiftGrid t;
+    const Note other{.pitch = Pitch{72}};
+    t.put({1, 3}, other);
+    t.put({1, 1}, note);
+    auto& w = t.context.workspace;
+    CellSelection cells{{3, 1, 1, 1}};
+    cells.click({1, 1}, false, true);
+    w.selectCells(cells);
+    const auto before = t.slots();
+    t.hold(KeyPress::rightKey);
+    CHECK(t.grid.shownPicture().cells == cells.translated(1, 0));
+    t.hold(KeyPress::rightKey);
+    t.letGoOfArrow();
+    t.letGoOfShift();
+    auto expected = before;
+    expected.at({1, 1}) = Empty{};
+    expected.at({1, 3}) = note;
+    expected.at({1, 5}) = other;
+    CHECK(t.slots() == expected);
+    CHECK(w.selectedCells() == cells.translated(2, 0));
+    w.undo();
+    CHECK(t.slots() == before);
+    CHECK(w.selectedCells() == cells);
+    w.redo();
+    CHECK(t.slots() == expected);
+    CHECK(w.selectedCells() == cells.translated(2, 0));
+}

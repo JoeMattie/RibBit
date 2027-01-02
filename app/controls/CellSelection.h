@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 namespace iconsequence {
 
 // Columns are steps or song places. Rows are tracks or pattern rows.
@@ -9,6 +11,29 @@ public:
     using Cell = juce::Point<int>;
 
     explicit CellSelection(Box box = {0, 0, 1, 1}) : anchor(box.getPosition()), active(box), boxes(box) {}
+
+    CellSelection translated(int columns, int rows) const
+    {
+        auto result = *this;
+        result.anchor += Cell{columns, rows};
+        result.active.translate(columns, rows);
+        result.boxes.offsetAll(columns, rows);
+        return result;
+    }
+
+    std::optional<CellSelection> clippedTo(Box limit) const
+    {
+        auto result = *this;
+        if (!result.boxes.clipTo(limit))
+            return std::nullopt;
+        result.active = active.getIntersection(limit);
+        if (result.active.isEmpty())
+            result.active = result.boxes.getRectangle(0);
+        if (!limit.contains(anchor))
+            result.anchor = result.active.getPosition();
+        result.consolidate();
+        return result;
+    }
 
     bool contains(int column, int row) const { return boxes.containsPoint(column, row); }
     const auto& rectangles() const { return boxes; }

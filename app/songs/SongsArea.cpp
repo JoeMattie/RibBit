@@ -417,7 +417,7 @@ void SongsArea::explainButtons()
 void SongsArea::refreshGroupButtons()
 {
     const auto selected = workspace.group();
-    copy.setTitle(!selected && !arranger.whyNot(Action::copyGroup) ? "Copy pattern notes" : "Copy group");
+    copy.setTitle(!selected && !arranger.block() && !arranger.whyNot(Action::copyGroup) ? "Copy pattern notes" : "Copy group");
     copy.explain(selected ? "Remembers the columns of the group."
                           : "Copies the pattern for Paste in the Note Grid. At the top left, gaps erase too.");
     const auto toDelete = workspace.groupToDelete();
@@ -427,6 +427,8 @@ void SongsArea::refreshGroupButtons()
         remove.explain("Takes columns " + namesOf(*toDelete, " to ") +
                        " out of the song. The patterns keep their notes.");
     if (arranger.block()) {
+        if (const auto selection = arranger.selectedCells(); selection && selection->hasGaps())
+            copy.explain("Remembers the selected patterns and the spaces between them.");
         remove.setButtonText("DELETE BOX");
         look::setSmallWords(remove);
         remove.explain("Takes the patterns in the box out of the song. They keep their notes.");

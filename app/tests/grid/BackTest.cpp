@@ -211,7 +211,7 @@ TEST_CASE("automation graph and grid share the selected slot across controls")
     const auto legend = graph.selectedTarget();
     const auto checkRings = [&](bool expected) {
         const auto image = graph.createComponentSnapshot(graph.getLocalBounds());
-        for (const float fraction : {0.2f, 0.9f}) {
+        for (const float fraction : {std::sqrt(0.2f), std::sqrt(0.9f)}) {
             const auto centre = graph.position(filled.step, fraction).roundToInt();
             const auto white = [&](int dx) {
                 const auto pixel = image.getPixelAt(centre.x + dx, centre.y);
@@ -227,7 +227,7 @@ TEST_CASE("automation graph and grid share the selected slot across controls")
     checkRings(false);
 
     test::Finger pointer(graph);
-    pointer.press(graph.position(filled.step, 0.9f));
+    pointer.press(graph.position(filled.step, std::sqrt(0.9f)));
     pointer.release();
     CHECK(workspace.selection() == SlotRect::single(filled));
     CHECK(workspace.cursor() == filled);
@@ -238,7 +238,7 @@ TEST_CASE("automation graph and grid share the selected slot across controls")
 
     workspace.showSide(PatternSide::notes);
     t.tap(beside);
-    pointer.press(graph.position(filled.step, 0.2f));
+    pointer.press(graph.position(filled.step, std::sqrt(0.2f)));
     pointer.release();
     CHECK(workspace.side() == PatternSide::notes);
     CHECK(workspace.cursor() == filled);
@@ -447,6 +447,28 @@ TEST_CASE("automation graph heights and vertical edits follow the travel of each
         pointer.release();
         CHECK(t.back().at(filled).changes.at(range.key) == ControlValue{range.bottom});
     }
+}
+
+TEST_CASE("disjoint automation drag previews both clusters before one drop")
+{
+    BackGrid t;
+    auto& w = t.context.workspace;
+    REQUIRE(t.context.editor.apply(setAutomationNote(w.shownPlace(), empty, {})).ok());
+    t.settle();
+    CellSelection cells{{8, 5, 1, 1}};
+    cells.click({12, 5}, false, true);
+    w.selectCells(cells);
+    const auto before = t.back();
+    t.finger.press(t.centreOf(filled));
+    t.finger.dragTo(t.centreOf({6, 10}));
+    const Automation after{{{6, 10}, dull}, {{6, 14}, {}}};
+    CHECK(t.grid.shownPicture().back == after);
+    CHECK(t.back() == before);
+    t.finger.release();
+    CHECK(t.back() == after);
+    CHECK(t.slots() == t.front);
+    w.undo();
+    CHECK(t.back() == before);
 }
 
 TEST_CASE("automation graph heights move smoothly between neighbouring EQ notches during Glide")

@@ -2,7 +2,17 @@
 
 #include "core/model/Pattern.h"
 
+#include <bitset>
+
 namespace iconsequence {
+
+/// Coordinates relative to the top left. A hole never erases a destination, even when an empty slot would.
+using SlotHoles = std::bitset<trackCount * stepCount>;
+
+constexpr std::size_t indexInBlock(int track, int step)
+{
+    return static_cast<std::size_t>(track * stepCount + step);
+}
 
 /// A rectangle of slots that lies inside the grid and holds at least one slot.
 struct SlotRect {
@@ -10,6 +20,7 @@ struct SlotRect {
     int step = 0;  ///< The first column.
     int tracks = 1;
     int steps = 1;
+    SlotHoles holes{};
 
     static SlotRect single(SlotPosition position);
     /// The rectangle between two corners, dragged in any direction. Corners outside the grid move to its edge.

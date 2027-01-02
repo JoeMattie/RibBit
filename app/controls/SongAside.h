@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CellSelection.h"
 #include "PlaceGroup.h"
 #include "SideCommands.h"
 #include "core/edit/Editor.h"
@@ -39,7 +40,7 @@ using AutomationInput = std::variant<AutomationNoteAt, ArmedInput>;
 struct StateOfSong {
     struct Selected {
         SlotPosition cursor;
-        SlotRect slots;
+        CellSelection cells;
         bool operator==(const Selected&) const = default;
     };
     /// What was selected in which song, right before copySelectionTo() or eraseToTheLeft() and right after it, and the

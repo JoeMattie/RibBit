@@ -348,3 +348,25 @@ TEST_CASE("another song begins with its notes")
     REQUIRE(rig.app.workspace.openSong(makeNewSong()).ok());
     CHECK(rig.app.workspace.side() == PatternSide::notes);
 }
+
+TEST_CASE("disjoint automation edits keep the front and the unselected automation intact")
+{
+    TwoSides rig;
+    auto& w = rig.app.workspace;
+    rig.automate({0, 1}, loud);
+    const auto front = rig.front();
+    const auto before = rig.back();
+    CellSelection cells;
+    cells.click({2, 1}, false, true);
+    w.selectCells(cells);
+    w.setGlideAtCursor(true);
+    CHECK(rig.back().at({0, 0}).glide);
+    w.undo();
+    w.cut();
+    CHECK(rig.back() == Automation{{{0, 1}, loud}});
+    w.undo();
+    CHECK(rig.back() == before);
+    w.dropSelection({.steps = 1}, DragAction::move);
+    CHECK(rig.back() == Automation{{{0, 1}, dull}, {{1, 3}, loud}});
+    CHECK(rig.front() == front);
+}

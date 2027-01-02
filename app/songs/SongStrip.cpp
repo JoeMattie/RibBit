@@ -476,7 +476,7 @@ void SongStrip::press(const juce::MouseEvent& event)
         return;
     if (kind == PressKind::secondPress && hasScrolled && !canBeDragged(part))
         kind = PressKind::tap; // The pointer has followed an empty slot, which is no double click.
-    const bool inSelection = part.row && (state.block ? state.block->contains(slotOf(part))
+    const bool inSelection = part.row && (state.block ? currentCells().contains(part.place, *part.row)
                                                       : selectedSlot() == slotOf(part));
     const bool inSelectMode = state.openSelection.has_value() && isPlainLeft && event.source.isMouse() &&
                               !isFinger(event) && part.row.has_value();
@@ -724,9 +724,11 @@ void SongStrip::lift()
 {
     held->isLifted = true;
     const bool isPattern = held->from.row.has_value();
-    const bool isInBox = isPattern && !held->copiesSlot() && state.block && state.block->contains(slotOf(held->from));
-    if (isInBox && (held->dragsSelection || patternsIn(state.order, *state.block).size() > 1))
-        held->box = state.block;
+    if (isPattern && !held->copiesSlot() && state.block) {
+        const auto box = selectedBlock(currentCells());
+        if (box.contains(slotOf(held->from)) && (held->dragsSelection || patternsIn(state.order, box).size() > 1))
+            held->box = box;
+    }
     const bool clones = held->button == PressButton::middle ||
                         (isPattern && (held->kind == PressKind::secondPress || state.dragAction == DragAction::copy));
     if (held->button == PressButton::right)
@@ -1027,6 +1029,8 @@ CellSelection SongStrip::currentCells() const
 {
     if (state.cells)
         return *state.cells;
+    if (state.block)
+        return CellSelection{cellBox(*state.block)};
     return CellSelection{{state.shownPlace, state.selectedRow.value_or(0), 1, 1}};
 }
 
@@ -1210,7 +1214,7 @@ void SongStrip::showBox()
 {
     const auto show = [&](const std::optional<PatternBlock>& block, BlockFrame::Look look) {
         if (block)
-            columns->blockFrame.show(*block, look, selectorColour);
+            columns->blockFrame.show(*block, look, selectorColour, block->cells);
         columns->blockFrame.setVisible(block.has_value());
     };
     const bool adding = held && held->drawsBlock && held->selectionKeys.extend && held->selectionKeys.add;

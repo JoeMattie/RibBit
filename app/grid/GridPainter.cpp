@@ -238,7 +238,8 @@ std::optional<juce::Colour> selectionTintIn(const GridPicture& picture)
 void paintSelectionTint(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
     if (picture.cells) {
-        g.setColour(look::colourOf(picture.selectorColour).withAlpha(0.3f));
+        const auto colour = picture.liftedFrom ? selectionColourIn(picture) : look::colourOf(picture.selectorColour);
+        g.setColour(colour.withAlpha(0.3f));
         for (const auto box : picture.cells->rectangles())
             g.fillRect(layout.slots({box.getY(), box.getX(), box.getHeight(), box.getWidth()}));
     }
@@ -284,7 +285,7 @@ void paintFadeOfSilentTracks(juce::Graphics& g, const GridLayout& layout, const 
 std::vector<Frame> framesIn(const GridPicture& picture)
 {
     const auto colour = selectionColourIn(picture);
-    if (picture.liftedFrom)
+    if (picture.liftedFrom && !picture.cells)
         return {{*picture.liftedFrom, look::colour::outline}, {picture.selection, colour}};
     std::vector<Frame> frames;
     if (!picture.cells || picture.isBoxBeingDrawn) {
@@ -301,13 +302,21 @@ void paintConfirmedCells(juce::Graphics& g, const GridLayout& layout, const Grid
 {
     if (!picture.cells)
         return;
-    const auto bounds = [&](int step, int track) {
-        auto slot = layout.slot({track, step});
-        if (picture.cells->contains(step, track + 1))
-            slot.setBottom(layout.slot({track + 1, step}).getY());
-        return slot;
+    const auto outline = [&](const CellSelection& cells, juce::Colour colour) {
+        const auto bounds = [&](int step, int track) {
+            auto slot = layout.slot({track, step});
+            if (cells.contains(step, track + 1))
+                slot.setBottom(layout.slot({track + 1, step}).getY());
+            return slot;
+        };
+        paintCellOutline(g, cells, bounds, colour);
     };
-    paintCellOutline(g, *picture.cells, bounds, look::colourOf(picture.selectorColour));
+    if (picture.liftedFrom) {
+        const auto box = picture.cells->bounds();
+        outline(picture.cells->translated(picture.liftedFrom->step - box.getX(),
+                                          picture.liftedFrom->track - box.getY()), look::colour::outline);
+    }
+    outline(*picture.cells, picture.liftedFrom ? selectionColourIn(picture) : look::colourOf(picture.selectorColour));
 }
 
 // The box and the dash mark a whole step. The line glides, so it is a component of its own on top of the grid.

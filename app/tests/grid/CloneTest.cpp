@@ -347,3 +347,54 @@ TEST_CASE("the pointer changes at once with Clone and with Escape, while the mou
     }
     t.grid.setLookAndFeel(nullptr);
 }
+
+TEST_CASE("disjoint Clone Right keeps the originals and copies past the last cluster")
+{
+    test::TestGrid t;
+    t.put({0, 2}, note);
+    t.put({0, 4}, other);
+    t.put({0, 3}, inTheWay);
+    t.put({0, 7}, inTheWay);
+    auto& w = t.context.workspace;
+    CellSelection cells{{4, 0, 1, 1}};
+    cells.select({1, 0, 2, 1}, {1, 0}, true);
+    w.selectCells(cells);
+    const auto before = t.slots();
+    SUBCASE("Clone and the Right arrow")
+    {
+        w.pressClone();
+        t.type(KeyPress{KeyPress::rightKey});
+        CHECK_FALSE(w.isCloning());
+    }
+    SUBCASE("Clone to the right") { w.cloneToTheRight(); }
+    auto expected = before;
+    expected.at({0, 6}) = note;
+    expected.at({0, 8}) = other;
+    CHECK(t.slots() == expected);
+    CHECK(w.selectedCells() == cells.translated(4, 0));
+    w.undo();
+    CHECK(t.slots() == before);
+    CHECK(w.selectedCells() == cells);
+    w.redo();
+    CHECK(t.slots() == expected);
+    CHECK(w.selectedCells() == cells.translated(4, 0));
+}
+
+TEST_CASE("disjoint Clone Left at the edge keeps only the cluster that fits")
+{
+    test::TestGrid t;
+    t.put({0, 2}, note);
+    t.put({0, 4}, other);
+    auto& w = t.context.workspace;
+    CellSelection cells{{4, 0, 1, 1}};
+    cells.select({1, 0, 2, 1}, {1, 0}, true);
+    w.selectCells(cells);
+    const auto before = t.slots();
+    w.pressClone();
+    t.type(KeyPress{KeyPress::leftKey});
+    CHECK(t.slots().at({0, 0}) == Slot{other});
+    CHECK(w.selectedCells() == CellSelection{});
+    w.undo();
+    CHECK(t.slots() == before);
+    CHECK(w.selectedCells() == cells);
+}

@@ -10,7 +10,7 @@ using Look = songs::BlockFrame::Look;
 
 namespace {
 const std::string asBefore = "00/01/02 03/04 05/--/06/07 08";
-constexpr PatternBlock middleBox{{0, 2}, 1, 2}; // 1, 2, 4 and 6, with two empty slots
+const PatternBlock middleBox{{0, 2}, 1, 2}; // 1, 2, 4 and 6, with two empty slots
 
 // Where this column meets the one before it.
 juce::Point<float> borderBefore(BoxRig& rig, OrderSlot slot)
@@ -243,6 +243,59 @@ TEST_CASE("a plain mouse drag from a selected empty slot brings the destination 
     rig.tap(OrderSlot{2, 1});
     rig.drag(OrderSlot{2, 1}, OrderSlot{0, 1});
     CHECK(rig.order() == "00/--/02 03/04 05/01/06/07 08");
+    rig.undo();
+    CHECK(rig.order() == asBefore);
+}
+
+TEST_CASE("disjoint Pattern Delete removes exactly the selected patterns in one edit")
+{
+    BoxRig rig;
+    songs::Arranger arranger{rig.app};
+    CellSelection cells{{0, 1, 1, 1}};
+    cells.click({2, 2}, false, true);
+    arranger.selectCells(cells);
+    arranger.perform(songs::Action::remove);
+    CHECK(rig.order() == "00/--/02 03/04 05/--/--/07 08");
+    rig.undo();
+    CHECK(rig.order() == asBefore);
+}
+
+TEST_CASE("disjoint Pattern drag by the first cluster keeps the gap and the second cluster")
+{
+    BoxRig rig;
+    using Keys = juce::ModifierKeys;
+    rig.press(Keys::leftButtonModifier, rig.middleOf(OrderSlot{0, 1}));
+    rig.letGo();
+    rig.press(Keys::leftButtonModifier | Keys::commandModifier, rig.middleOf(OrderSlot{2, 2}));
+    rig.letGo();
+    CHECK(rig.tooltip("Copy group").contains("selected patterns"));
+    rig.press(Keys::leftButtonModifier, rig.middleOf(OrderSlot{0, 1}));
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{1, 1}));
+    CHECK(rig.order() == asBefore);
+    CHECK(rig.boxesInView() == "00/--/02 03/__ 05/--/--/07 08/--/06");
+    rig.type(juce::KeyPress{juce::KeyPress::escapeKey});
+    rig.letGo();
+    CHECK(rig.order() == asBefore);
+    rig.drag(OrderSlot{0, 1}, OrderSlot{1, 1});
+    CHECK(rig.order() == "00/--/02 03/01 05/--/--/07 08/--/06");
+    rig.press("Delete");
+    CHECK(rig.order() == "00/--/02 03 05/--/--/07 08");
+    rig.undo();
+    rig.undo();
+    CHECK(rig.order() == asBefore);
+}
+
+TEST_CASE("disjoint Pattern Copy keeps a silent column between the copied patterns")
+{
+    BoxRig rig;
+    songs::Arranger arranger{rig.app};
+    CellSelection cells{{0, 1, 1, 1}};
+    cells.click({2, 2}, false, true);
+    arranger.selectCells(cells);
+    REQUIRE_FALSE(arranger.whyNot(songs::Action::copyGroup));
+    arranger.perform(songs::Action::copyGroup);
+    arranger.perform(songs::Action::pasteRepeats);
+    CHECK(rig.order() == "00/01/02 --/01 09 --/--/06 03/04 05/--/06/07 08");
     rig.undo();
     CHECK(rig.order() == asBefore);
 }

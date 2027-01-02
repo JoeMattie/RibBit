@@ -266,6 +266,7 @@ public:
 
     // Cursor and selection. The cursor always lies inside the selection.
     SlotPosition cursor() const { return cursorPosition; }
+    SlotRect editSlots() const;
     const CellSelection& selectedCells() const { return cells; }
     void selectCells(const CellSelection&);
     const SlotRect& selection() const { return selectedSlots; }
@@ -436,6 +437,7 @@ public:
     void enterStop();
     void enterBreak();
     std::optional<Note> noteAtCursor() const;
+    std::optional<Note> noteForOffset() const;
     /// For the next note, and what the slider shows: the velocity of the note at the cursor, as soon as another one is
     /// there. On any other slot it stays as it is. It also does while somebody types or records notes, because it is
     /// what that person has chosen for the next ones: when Auto step goes on to an old note, and while cursorFollows().
@@ -456,7 +458,7 @@ public:
     void setArpPitch(std::size_t which, std::optional<int> semitones, HeldSlider = nullptr);
     /// Ends the hold of the slider. Every note that it has changed is as it was before, without an undo step.
     void takeBackSlider(HeldSlider);
-    /// Whether the note at the cursor glides, or the automation note on the back. Empty when there is none.
+    /// Glide follows the cursor note, or the first selected note when the cursor is empty.
     std::optional<bool> glideAtCursor() const;
     void setGlideAtCursor(bool);
     /// The current instrument, which new notes get. In Instrument Track Lock Mode, it is that of the cursor's track. A
@@ -646,7 +648,8 @@ private:
 
     /// The part of the selection that a copy of it brings onto the grid, and the slots that it takes there.
     struct Landing {
-        SlotRect from, to;
+        SlotRect from;
+        CellSelection to;
     };
 
     struct HalfDoneHere {
@@ -757,13 +760,13 @@ private:
     void step(int steps);
     SlotPosition moveBySteps(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
+    void placeSelection(SlotPosition, const CellSelection&);
     void forgetPlaceOfCopy();
     /// The same when it was not the person who moved it. See paste().
     void carryCursorTo(SlotPosition, const SlotRect& newSelection, MoveBy = MoveBy::hand, const CellSelection* = nullptr);
     void selectWritten(const SlotRect&);
     void moveCursorOn(const SlotRect& written);
     void moveCursorBy(int steps);
-    void shiftSelection(SlotDistance);
     struct Erasure {
         LiveEngine::Clock::time_point when;
         std::shared_ptr<const Song> song; // As the erasure left it, so that any other change shows.
@@ -775,6 +778,7 @@ private:
     struct Carried {
         std::shared_ptr<const Song> start;
         Selected before;
+        SlotRect source;
         int place;
         SlotDistance distance{};
         std::shared_ptr<const Song> now; // As the last arrow left it, so that any other change shows.
@@ -815,7 +819,7 @@ private:
         bool wasOtherSongInView = false; ///< Since then.
     };
     const std::optional<Copied>& copied() const { return clipboards.at(static_cast<std::size_t>(sideInView)); }
-    Selected selectedNow() const { return {cursorPosition, selectedSlots}; }
+    Selected selectedNow() const { return {cursorPosition, cells}; }
     bool pickUpSelection();
     bool isCarriedHere() const;
     bool carryTo(SlotDistance);
@@ -829,6 +833,7 @@ private:
     SlotPosition besideSelection(SlotDistance direction) const;
     Gaps pasteGaps() const;
     bool pasteAt(SlotPosition topLeft, const SideBlock&);
+    std::optional<Note> firstSelectedNote() const;
     SlotRect slotsOfNoteSliders() const;
     void undoWhatSliderDid(HeldSlider);
     /// A note at the cursor, and where that is.

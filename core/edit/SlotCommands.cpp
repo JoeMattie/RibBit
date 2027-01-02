@@ -94,7 +94,8 @@ void forEachSlot(SlotGrid& grid, const SlotRect& rect, ChangeSlot changeSlot)
 {
     for (int track = rect.track; track < rect.track + rect.tracks; ++track)
         for (int step = rect.step; step < rect.step + rect.steps; ++step)
-            changeSlot(grid.at({track, step}));
+            if (rect.contains({track, step}))
+                changeSlot(grid.at({track, step}));
 }
 
 template <typename ChangeNote>
@@ -141,7 +142,7 @@ void lay(GridEdits& edits, SlotPosition topLeft, const SlotBlock& block, PasteOp
             const Slot& slot = *next++;
             const SlotPosition target{topLeft.track + track, options.targetStep(topLeft.step + step)};
             const bool leaveAlone = options.gaps == Gaps::keep && std::holds_alternative<Empty>(slot);
-            if (isInGrid(target) && !leaveAlone)
+            if (isInGrid(target) && !leaveAlone && (step >= stepCount || !block.holes[indexInBlock(track, step)]))
                 edits.put(target, slot);
         }
     }
@@ -209,10 +210,10 @@ void resolveNoteOffsets(Song& song, int place, SlotPosition position, NoteEdit e
 
 SlotBlock copySlots(const SlotGrid& grid, const SlotRect& rect)
 {
-    SlotBlock block{.tracks = rect.tracks, .steps = rect.steps, .slots = {}};
+    SlotBlock block{.tracks = rect.tracks, .steps = rect.steps, .slots = {}, .holes = rect.holes};
     for (int track = rect.track; track < rect.track + rect.tracks; ++track)
         for (int step = rect.step; step < rect.step + rect.steps; ++step)
-            block.slots.push_back(grid.at({track, step}));
+            block.slots.push_back(rect.contains({track, step}) ? grid.at({track, step}) : Slot{Empty{}});
     return block;
 }
 

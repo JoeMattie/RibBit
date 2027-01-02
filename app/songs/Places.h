@@ -17,6 +17,7 @@ struct DropTarget {
 struct PatternBlock {
     PlaceRange places;
     int firstRow = 0, lastRow = 0;
+    std::optional<CellSelection> cells{};
 
     OrderSlot corner() const { return {places.first, firstRow}; } // At the top left
     PatternBlock movedTo(OrderSlot newCorner) const;
@@ -32,6 +33,14 @@ inline CellSelection::Box cellBox(const PatternBlock& block)
 inline PatternBlock patternBlock(CellSelection::Box box)
 {
     return {{box.getX(), box.getRight() - 1}, box.getY(), box.getBottom() - 1};
+}
+
+inline PatternBlock selectedBlock(const CellSelection& cells)
+{
+    auto block = patternBlock(cells.bounds());
+    if (cells.hasGaps())
+        block.cells = cells;
+    return block;
 }
 
 PatternBlock blockBetween(OrderSlot corner, OrderSlot opposite);

@@ -152,14 +152,14 @@ void GridArea::pressWithCopy(const juce::MouseEvent& event)
     press = GridPress{.finger = event.source,
                       .patterns = workspace.shownPatterns(),
                       .selectionBefore = workspace.selection(),
-                      .from = topLeft(workspace.selection()),
+                      .from = topLeft(workspace.editSlots()),
                       .to = *slot,
                       .start = event.position,
                       .now = event.position,
                       .pressed = PressTime::of(event),
                       .button = PressButton::left,
                       .kind = PressKind::block,
-                      .grabbed = workspace.selection(),
+                      .grabbed = workspace.editSlots(),
                       .actionWithoutKeys = DragAction::copy};
     workspace.setDragging(true);
     refresh();
@@ -574,13 +574,13 @@ void GridArea::beginDrag(bool selectForRotate)
                             (std::holds_alternative<Note>(contents) || std::holds_alternative<AutomationNote>(contents));
     press->actionWithoutKeys = secondNote ? DragAction::copy : workspace.dragAction();
     const bool plainDrag = press->kind == PressKind::tap && press->isPlain && press->finger.isMouse() &&
-                           press->button == PressButton::left && workspace.side() == PatternSide::notes;
-    const bool dragsSelection = plainDrag && press->selectionBefore.contains(press->from);
+                           press->button == PressButton::left;
+    const bool dragsSelection = plainDrag && workspace.selectedCells().contains(press->from.step, press->from.track);
     const bool drawsBox = (!isFilled && !dragsSelection) || press->held.isShiftDown() || press->drawsBoxToTheLeft();
     press->grabbed = slotsMovingWith(press->from);
     if (selectForRotate || drawsBox)
         press->kind = PressKind::selectionBox;
-    else if (plainDrag && press->grabbed == SlotRect::single(press->from))
+    else if (plainDrag && workspace.side() == PatternSide::notes && press->grabbed == SlotRect::single(press->from))
         press->kind = PressKind::swapSlot;
     else if (isMiddle && std::holds_alternative<Note>(contents))
         press->kind = PressKind::copySlot;
@@ -595,8 +595,7 @@ void GridArea::beginDrag(bool selectForRotate)
 // The whole selection when this slot is in it, and otherwise only the slot.
 SlotRect GridArea::slotsMovingWith(SlotPosition slot) const
 {
-    const auto& selection = workspace.selection();
-    return selection.contains(slot) ? selection : SlotRect::single(slot);
+    return workspace.selectedCells().contains(slot.step, slot.track) ? workspace.editSlots() : SlotRect::single(slot);
 }
 
 // The note in this slot comes first. It has to be there.
@@ -608,7 +607,7 @@ std::vector<NotePitch> GridArea::notesMovingWith(SlotPosition slot) const
     for (int track = area.track; track < area.track + area.tracks; ++track)
         for (int step = area.step; step < area.step + area.steps; ++step)
             if (const auto* note = std::get_if<Note>(&slots.at({track, step}));
-                note != nullptr && slot != SlotPosition{track, step})
+                note != nullptr && slot != SlotPosition{track, step} && area.contains({track, step}))
                 notes.push_back({{track, step}, note->pitch});
     return notes;
 }
@@ -756,7 +755,8 @@ void GridArea::drop(const GridPress& done)
             workspace.select(SlotRect::single(done.to));
         return;
     }
-    workspace.select(done.grabbed);
+    if (done.grabbed != workspace.editSlots())
+        workspace.select(done.grabbed);
     workspace.dropSelection(distance, done.action());
 }
 
@@ -908,7 +908,7 @@ grid::GridPicture GridArea::pictureNow()
     if (press && press->isDrag()) {
         showWhatTheReleaseWillDo(picture);
     } else if (workspace.isCloning() && pointed) {
-        const auto& block = workspace.selection();
+        const auto block = workspace.editSlots();
         const SlotDistance toPointer{.tracks = pointed->track - block.track, .steps = pointed->step - block.step};
         showBlockLanding(picture, block, limitToGrid(block, toPointer), DragAction::copy);
     } else if (const auto* corners = workspace.openSelection()) {
@@ -917,6 +917,8 @@ grid::GridPicture GridArea::pictureNow()
     } else {
         picture.redness = workspace.redness();
         picture.liftedFrom = workspace.carriedFrom();
+        if (picture.liftedFrom && workspace.selectedCells().hasGaps())
+            picture.cells = workspace.selectedCells();
     }
     const auto& cells = workspace.selectedCells();
     if (press && press->kind == PressKind::selectionBox && press->selectionKeys.extend && press->selectionKeys.add)
@@ -972,7 +974,8 @@ void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture)
     }
     const bool swaps = press->kind == PressKind::swapSlot && press->action() == DragAction::move;
     if (swaps || press->kind == PressKind::copySlot) {
-        if (swaps ? press->from != press->to : landingOfSlot(*press).has_value()) {
+        if (swaps ? workspace.shownSlot(press->from) != workspace.shownSlot(press->to)
+                  : landingOfSlot(*press).has_value()) {
             showAfter(picture, swaps ? swapSlots(*press) : copySlot(*press));
             picture.selection = SlotRect::single(press->to);
             picture.cursor = press->to;
@@ -1014,6 +1017,10 @@ void GridArea::showBlockLanding(grid::GridPicture& picture, const SlotRect& bloc
     picture.landsAsCopy = action == DragAction::copy;
     picture.liftedFrom = block;
     picture.selection = shifted(block, distance);
+    if (block.holes.any()) {
+        picture.cells = workspace.selectedCells().translated(distance.steps, distance.tracks);
+        picture.selection = shifted(workspace.selection(), distance);
+    }
     picture.cursor = topLeft(picture.selection);
     const auto& commands = commandsOn(workspace.side());
     showAfter(picture, (picture.landsAsCopy ? commands.copy : commands.move)(workspace.shownPlace(), block, distance));

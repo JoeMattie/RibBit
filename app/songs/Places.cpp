@@ -6,11 +6,15 @@ PatternBlock PatternBlock::movedTo(OrderSlot newCorner) const
 {
     return {.places = {newCorner.place, newCorner.place + places.last - places.first},
             .firstRow = newCorner.row,
-            .lastRow = newCorner.row + lastRow - firstRow};
+            .lastRow = newCorner.row + lastRow - firstRow,
+            .cells = cells ? std::optional(cells->translated(newCorner.place - places.first, newCorner.row - firstRow))
+                           : std::nullopt};
 }
 
 bool PatternBlock::contains(OrderSlot slot) const
 {
+    if (cells)
+        return cells->contains(slot.place, slot.row);
     return slot.place >= places.first && slot.place <= places.last && slot.row >= firstRow && slot.row <= lastRow;
 }
 
@@ -26,7 +30,7 @@ std::vector<OrderSlot> patternsIn(const std::vector<Column>& order, const Patter
     std::vector<OrderSlot> patterns;
     for (int place = block.places.last; place >= block.places.first; --place)
         for (int row = block.firstRow; row <= block.lastRow; ++row)
-            if (order.at(static_cast<std::size_t>(place)).at(row))
+            if (block.contains({place, row}) && order.at(static_cast<std::size_t>(place)).at(row))
                 patterns.push_back({place, row});
     return patterns;
 }
@@ -73,10 +77,14 @@ DroppedBlock dropBlock(std::vector<Column> order, const PatternBlock& block, con
     for (int place = static_cast<int>(order.size()) - 1; place >= 0; --place) {
         if (!order.at(static_cast<std::size_t>(place)).isEmpty())
             continue;
+        if (landed.cells && place >= landed.places.first && place <= landed.places.last)
+            continue;
         order.erase(order.begin() + place);
         landed.places.first -= place < landed.places.first ? 1 : 0;
         landed.places.last -= place <= landed.places.last ? 1 : 0;
     }
+    if (landed.cells)
+        landed = block.movedTo(landed.corner());
     return {std::move(order), landed};
 }
 
