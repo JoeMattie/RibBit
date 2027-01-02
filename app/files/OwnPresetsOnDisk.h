@@ -67,6 +67,7 @@ public:
     void finish(std::function<void(bool mayClose)> then) override;
     bool areFinished() const override;
     void lookForNew() override;
+    void refreshFromDisk() override;
     void newFilesGoTo(const juce::File& chosen) override;
 
     // Called once at the start, when nobody can read the folder. It asks as for everything else. Lists that are in one
@@ -154,6 +155,8 @@ private:
     std::multimap<OwnPresetNumber, OwnPresetId> oldNames;    // That these sounds have until their changes have ended.
     bool isFinishing = false;
     bool isRead = false;
+    bool refreshing = false;
+    bool refreshAgain = false;
     std::unique_ptr<Files> files; // Used on the thread of `background` only.
     const std::shared_ptr<bool> alive = std::make_shared<bool>(true);
     BackgroundWork background;    // Goes first, after it has finished everything.

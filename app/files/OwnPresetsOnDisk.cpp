@@ -168,6 +168,8 @@ template <typename Content>
 struct OwnPresetsOnDiskOf<Content>::NewOnDisk : Opened {
     std::vector<std::string> folders;
     std::vector<KnownSound> sounds;
+    std::set<OwnPresetNumber> retired;
+    std::vector<std::string> missingFolders;
 };
 
 // What is on the disk, and every step that touches it.
@@ -224,6 +226,59 @@ public:
         return found;
     }
 
+    // Keep the numbers of unchanged files. A new file at the same path must not inherit permission to overwrite it.
+    NewOnDisk changesOutside(const std::vector<std::string>& folders, const std::set<OwnPresetNumber>& unsaved)
+    {
+        NewOnDisk found;
+        std::map<std::filesystem::path, OwnPresetNumber> byPath;
+        for (const auto& [number, entry] : known) {
+            const auto& file = entry.sound.file;
+            byPath.emplace(disk.resolved(file), number);
+            // A missing parent makes the file itself look unreachable.
+            const auto missing = disk.look(file) == iconsequence::Found::nothing ||
+                                 disk.look(file.parent_path()) == iconsequence::Found::nothing;
+            if (missing && !unsaved.contains(number) && !isStillSaving(number) &&
+                disk.look(placeOf(file)) == iconsequence::Found::folder)
+                found.retired.insert(number);
+        }
+        for (const auto& name : folders)
+            if (!name.empty() && std::ranges::all_of(places, [&](const auto& place) {
+                    return disk.look(place) == iconsequence::Found::folder &&
+                           disk.look(pathOf(place, name)) == iconsequence::Found::nothing;
+                }))
+                found.missingFolders.push_back(name);
+
+        std::set<std::filesystem::path> seen;
+        for (const auto& place : placesThatAreThere()) {
+            auto inside = foldersInside(place);
+            inside.insert(inside.begin(), std::string{});
+            for (const auto& folder : inside) {
+                const auto path = pathOf(place, folder);
+                auto read = readOwnSounds<Content>(disk, path, rules);
+                if (!read)
+                    continue;
+                const auto listed = folderNamed(folder, words);
+                if (!read.value().sounds.empty() || std::ranges::find(usual, place) != usual.end() || isEmpty(path))
+                    found.folders.push_back(listed);
+                for (auto& sound : read.value().sounds) {
+                    const auto real = disk.resolved(sound.file);
+                    if (!seen.insert(real).second || withoutNumber.contains(sound.file))
+                        continue;
+                    if (const auto old = byPath.find(real); old != byPath.end()) {
+                        const auto number = old->second;
+                        if (known.at(number).sound.content == sound.content || unsaved.contains(number) ||
+                            isStillSaving(number))
+                            continue;
+                        found.retired.insert(number);
+                    } else if (std::ranges::any_of(waiting, [&](const auto& one) { return one.second.end.file == real; }))
+                        continue;
+                    found.sounds.push_back({std::move(sound), listed, homeAround(place)});
+                }
+            }
+        }
+        return found;
+    }
+
     // New sounds and folders go there from now on, or into the usual folder when it is empty. Those that were read or
     // written elsewhere stay where they are, and the list keeps them. Returns what is in the chosen folder.
     NewOnDisk useFolder(const std::filesystem::path& folder)
@@ -244,8 +299,10 @@ public:
     bool hasMissedChosenFolder() { return std::exchange(missedChosen, false); }
 
     // The list has given them numbers.
-    void add(const std::map<OwnPresetNumber, KnownSound>& sounds)
+    void add(const std::map<OwnPresetNumber, KnownSound>& sounds, const std::set<OwnPresetNumber>& retired)
     {
+        for (const auto number : retired)
+            known.erase(number);
         for (const auto& [number, sound] : sounds) {
             known.insert_or_assign(number, sound);
             withoutNumber.erase(sound.sound.file);
@@ -1149,6 +1206,8 @@ void OwnPresetsOnDiskOf<Content>::changeFiles(OwnPresetNumber sound, Work work, 
             then(done.first);
             if (done.second)
                 chosenFolderIsGone();
+            if (refreshAgain && changesRunning.empty())
+                refreshFromDisk();
         });
     };
     if (firstSaveWaiting.contains(sound))
@@ -1280,7 +1339,7 @@ void OwnPresetsOnDiskOf<Content>::removeEmptyFolder(const std::string& folder, c
 template <typename Content>
 Status OwnPresetsOnDiskOf<Content>::save(OwnPreset preset)
 {
-    if (!isRead)
+    if (!isRead || refreshing || refreshAgain)
         return stillReading(words.noun);
     const auto id = preset.id();
     if (auto isNew = list.save(std::move(preset)); !isNew)
@@ -1311,7 +1370,7 @@ Status OwnPresetsOnDiskOf<Content>::save(OwnPreset preset)
 template <typename Content>
 Status OwnPresetsOnDiskOf<Content>::replace(OwnPresetNumber sound, OwnPreset preset)
 {
-    if (!isRead)
+    if (!isRead || refreshing || refreshAgain)
         return stillReading(words.noun);
     if (auto isReplaced = list.replace(sound, std::move(preset)); !isReplaced)
         return isReplaced;
@@ -1564,6 +1623,29 @@ void OwnPresetsOnDiskOf<Content>::lookForNew()
 }
 
 template <typename Content>
+void OwnPresetsOnDiskOf<Content>::refreshFromDisk()
+{
+    if (isFinishing)
+        return;
+    refreshAgain = refreshing || !changesRunning.empty();
+    if (refreshAgain)
+        return;
+    refreshing = true;
+    std::set<OwnPresetNumber> unsaved;
+    for (const auto& own : onlyInList())
+        unsaved.insert(own.number);
+    background.run(
+        [this, folders = list.folders(), unsaved] { return files->changesOutside(folders, unsaved); },
+        [this](const NewOnDisk& found) {
+            refreshing = false;
+            // A write or another scan may have started while the drive was answering.
+            if (refreshAgain || !changesRunning.empty() || background.isRunning())
+                return refreshFromDisk();
+            addToList(found);
+        });
+}
+
+template <typename Content>
 void OwnPresetsOnDiskOf<Content>::newFilesGoTo(const juce::File& chosen)
 {
     background.run([this, folder = chosen == juce::File{} ? std::filesystem::path{}
@@ -1578,11 +1660,16 @@ void OwnPresetsOnDiskOf<Content>::newFilesGoTo(const juce::File& chosen)
 template <typename Content>
 void OwnPresetsOnDiskOf<Content>::addToList(const NewOnDisk& found)
 {
-    const auto foldersBefore = list.folders().size();
+    const auto foldersBefore = list.folders();
+    for (const auto number : found.retired)
+        if (const auto* old = list.find(number))
+            static_cast<void>(list.remove(old->id()));
+    for (const auto& folder : found.missingFolders)
+        list.removeFolderIfEmpty(folder);
     for (const auto& folder : found.folders)
         if (!folder.empty()) // Custom 1 comes back with a sound in it, and not alone.
             list.putFolder(folder);
-    if (list.folders().size() != foldersBefore)
+    if (list.folders() != foldersBefore)
         changes.sendChangeMessage();
     std::map<OwnPresetNumber, KnownSound> numbered;
     for (auto known : found.sounds) {
@@ -1597,10 +1684,10 @@ void OwnPresetsOnDiskOf<Content>::addToList(const NewOnDisk& found)
         numbered.emplace(number, std::move(known));
     }
     rememberCustom1();
-    if (numbered.empty())
+    if (numbered.empty() && found.retired.empty())
         return;
     changes.sendChangeMessage();
-    background.run([this, numbered] { return files->add(numbered), true; }, [](bool) {});
+    background.run([this, numbered, retired = found.retired] { return files->add(numbered, retired), true; }, [](bool) {});
 }
 
 // Closing the app
