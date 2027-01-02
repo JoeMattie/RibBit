@@ -176,6 +176,34 @@ TEST_CASE("a pitch further away than the box turns stays until somebody turns it
     CHECK(rig.chordAt(otherArpSlot).at(2) == 23);
 }
 
+TEST_CASE("Escape restores an arp pitch in another column during recording")
+{
+    BoxesRig rig;
+    rig.openTwoColumns();
+    REQUIRE(rig.app.editor.apply(setSlot(1, arpSlot, Note{.pitch = Pitch{67}, .arp = arpOf(majorChord)})).ok());
+    REQUIRE(rig.app.editor.apply(setSlot(1, otherArpSlot, Note{.pitch = Pitch{60}, .arp = arpOf(wideChord)})).ok());
+    rig.app.toggles.set(Toggle::velocityChangesSelection, true);
+    auto& workspace = rig.app.workspace;
+    workspace.setWriting(true);
+    workspace.setRecordOn(true);
+    workspace.togglePlay();
+    rig.run(2400);
+    workspace.hearSteps();
+    workspace.turnTo(1);
+    workspace.select(SlotRect::spanning(arpSlot, otherArpSlot));
+    rig.settle();
+    REQUIRE(workspace.isRecording());
+    REQUIRE(workspace.chosenArpNote());
+    ControlTurn turn{rig.instrument, controlInfo(Control::arpeggio2)};
+    turn.dragBy(0.2);
+    REQUIRE(rig.chordAt(arpSlot) != arpOf(majorChord));
+    REQUIRE(rig.chordAt(otherArpSlot).at(1) == rig.chordAt(arpSlot).at(1));
+    turn.takeBack();
+    CHECK(workspace.isRecording());
+    CHECK(rig.chordAt(otherArpSlot) == arpOf(wideChord));
+    CHECK(rig.chordAt(arpSlot) == arpOf(majorChord));
+}
+
 TEST_CASE("selected arp notes change together when the toggle for velocity says so, and Escape brings each back")
 {
     BoxesRig rig;
