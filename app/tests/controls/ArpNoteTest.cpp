@@ -387,3 +387,23 @@ TEST_CASE("whatever keys come and go, none of them sounds on")
     rig.letGoOfAll(now);
     CHECK(rig.isSilentAfterFade());
 }
+
+TEST_CASE("an overlapping melody key transposes the latest arp chord")
+{
+    ArpRig rig(false);
+    ArpRig wanted(false);
+    for (auto* player : {&rig, &wanted}) {
+        player->playTogether({60, 63, 67, 70, 74});
+        player->listen(12000);
+        for (const int pitch : {60, 64, 67})
+            player->press(pitch, 2000);
+        player->listen(24000);
+    }
+    rig.press(62, 2500);
+    wanted.app.engine.keyDown(0, Note{.pitch = Pitch{62},
+                                      .velocity = wanted.app.workspace.velocity(),
+                                      .arp = chordOf({0, 4, 7})});
+    for (const int pitch : {60, 64, 67})
+        rig.letGo(pitch, 2540);
+    CHECK(std::ranges::equal(rig.listen(30000), wanted.listen(30000)));
+}
