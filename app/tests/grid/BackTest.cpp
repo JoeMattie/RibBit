@@ -209,10 +209,11 @@ TEST_CASE("automation graph and grid share the selected slot across controls")
     graph.setSize(t.grid.getWidth(), 300);
     test::find(graph, "All Tracks").setToggleState(true, juce::sendNotificationSync);
     const auto legend = graph.selectedTarget();
+    constexpr auto filledStep = static_cast<float>(filled.step);
     const auto checkRings = [&](bool expected) {
         const auto image = graph.createComponentSnapshot(graph.getLocalBounds());
         for (const float fraction : {std::sqrt(0.2f), std::sqrt(0.9f)}) {
-            const auto centre = graph.position(filled.step, fraction).roundToInt();
+            const auto centre = graph.position(filledStep, fraction).roundToInt();
             const auto white = [&](int dx) {
                 const auto pixel = image.getPixelAt(centre.x + dx, centre.y);
                 return std::min({pixel.getRed(), pixel.getGreen(), pixel.getBlue()}) > 200;
@@ -227,7 +228,7 @@ TEST_CASE("automation graph and grid share the selected slot across controls")
     checkRings(false);
 
     test::Finger pointer(graph);
-    pointer.press(graph.position(filled.step, std::sqrt(0.9f)));
+    pointer.press(graph.position(filledStep, std::sqrt(0.9f)));
     pointer.release();
     CHECK(workspace.selection() == SlotRect::single(filled));
     CHECK(workspace.cursor() == filled);
@@ -238,7 +239,7 @@ TEST_CASE("automation graph and grid share the selected slot across controls")
 
     workspace.showSide(PatternSide::notes);
     t.tap(beside);
-    pointer.press(graph.position(filled.step, std::sqrt(0.2f)));
+    pointer.press(graph.position(filledStep, std::sqrt(0.2f)));
     pointer.release();
     CHECK(workspace.side() == PatternSide::notes);
     CHECK(workspace.cursor() == filled);
