@@ -60,7 +60,7 @@ struct NewerSoundsRig {
         app.reset();
         app = std::make_unique<PageRig>(folders);
         app->press(app->window, "Edit");
-        CHECK(song().instruments.size() == 6);
+        CHECK(song().instruments.size() == 7);
     }
 
     SynthPage& page() { return *test::partOf<SynthPage>(app->window); }
