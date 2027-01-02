@@ -164,6 +164,10 @@ async function run(spec, evidence, mode) {
     await mouse('mousePressed',610,766);
     row.peak = await until(()=>evaluate('window.peak'),'piano output');
     await mouse('mouseReleased',610,766);
+    const written = await until(async () => {
+      const step = await firstStep();
+      return step !== empty && step;
+    },'written note');
     const fullscreen = () => evaluate('!!document.fullscreenElement');
     // Compare the outer and inner ends of the top left corner, independent of the hover fill.
     const expanding = () => evaluate(`(() => {
@@ -185,16 +189,14 @@ async function run(spec, evidence, mode) {
     await evaluate('void document.exitFullscreen()');
     await until(async () => !await fullscreen() && await expanding(),'external fullscreen exit');
     await toggleOptions(); // Close the drawer.
-    const edited = await until(async () => {
-      const step = await firstStep();
-      return step !== empty && step;
-    },'written note');
+    await until(async () => await firstStep() === written,'written note after closing Options');
     await evaluate(`window.open = () => null;
       window.prompt = (message, address) => { window.manualAddress = address; }`);
     await toggleOptions();
+    await until(expanding,'Options open before Help');
     await click(470,209);
     assert.equal(await evaluate('window.manualAddress'),'https://github.com/JoeMattie/RibBit/blob/main/docs/manual.md');
-    assert.equal(await firstStep(),edited);
+    await until(async () => await firstStep() === written,'written note after Help');
     await click(1080,84);
     await until(async () => await firstStep() === empty,'undo after Help');
     await click(610,766);
