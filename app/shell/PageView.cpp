@@ -298,6 +298,7 @@ public:
         const auto playback = synth.playbackButtons();
         const auto notes = shelf.editButtons();
         const auto surfaces = keyboard.surfaceButtons();
+        shelf.setNewAutomationButton(controls.newAutomationButton());
         shelf.addPlayingColumn(controls.setNotesButton(), surfaces.pads, surfaces.computer, surfaces.keytar,
                                playback.metronome);
         place(shelf, bounds.shelf);
