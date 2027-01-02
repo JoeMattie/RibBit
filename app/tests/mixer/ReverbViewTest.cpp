@@ -480,3 +480,33 @@ TEST_CASE("the water is brighter while no sound comes, and gets dark around the 
     waves.rest();
     CHECK(waves.lightAt(3, 4) == calm);
 }
+
+TEST_CASE("closing the reverb view clears the waves held by Freeze")
+{
+    ReverbRig rig{with(0, 2000)};
+    REQUIRE(rig.app.workspace.change(setSend(0, 3, Volume{100})));
+    rig.put(0, 0, noteWith(60));
+    const auto empty = drawn(rig.picture());
+    rig.app.workspace.togglePlay();
+    const auto playOn = [&] {
+        for (int frame = 0; frame < 6; ++frame) {
+            rig.run(2400);
+            letTimeGoBy(50);
+        }
+        rig.deliverChanges();
+    };
+    playOn();
+    auto& freeze = find<juce::Button>(*rig.panel, "FX 4 Reverb Freeze");
+    freeze.onClick();
+    playOn();
+    REQUIRE(freeze.getToggleState());
+    const auto water = rig.plot().area().toNearestInt();
+    REQUIRE_FALSE(isSameIn(water, drawn(rig.picture()), empty));
+    rig.open();
+    REQUIRE(rig.pictureIfOpen() == nullptr);
+    rig.app.workspace.togglePlay();
+    playOn();
+    REQUIRE_FALSE(freeze.getToggleState());
+    rig.open();
+    CHECK(isSameIn(water, drawn(rig.picture()), empty));
+}
