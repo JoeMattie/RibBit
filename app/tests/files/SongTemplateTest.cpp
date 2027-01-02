@@ -205,18 +205,18 @@ TEST_CASE("Set Default in Songs persists the template for New and app startup, a
 
         restarted.triggerNewSong();
         CHECK(restarted.app.editor.song().tempo == Tempo{120});
-        CHECK(restarted.app.editor.song().instruments.size() == 5);
+        CHECK(restarted.app.editor.song().instruments.size() == 6);
         CHECK(restarted.desk.file() == juce::File{});
     }
 
     {
         TemplateSession restored{folders, settingsFile};
         CHECK(restored.app.editor.song().tempo == Tempo{120});
-        CHECK(restored.app.editor.song().instruments.size() == 5);
+        CHECK(restored.app.editor.song().instruments.size() == 6);
     }
 }
 
-TEST_CASE("missing or unreadable default template falls back cleanly to the built-in 5-instrument starter song")
+TEST_CASE("missing or unreadable default template falls back cleanly to the built-in starter song")
 {
     const test::TemporaryFolder disk;
     const auto folders = disk.appFolders();
@@ -244,16 +244,16 @@ TEST_CASE("missing or unreadable default template falls back cleanly to the buil
         // New falls back cleanly without any error dialog.
         session.triggerNewSong();
         CHECK(session.app.editor.song() == makeNewProject());
-        CHECK(session.app.editor.song().instruments.size() == 5);
+        CHECK(session.app.editor.song().instruments.size() == 6);
         CHECK(session.desk.question() == nullptr);
         CHECK(session.desk.file() == juce::File{});
         CHECK_FALSE(session.desk.hasUnsavedChanges());
     }
 
-    // Startup also falls back cleanly to the built-in 5-instrument starter song.
+    // Startup also falls back cleanly to the built-in starter song.
     TemplateSession restarted{folders, settingsFile};
     CHECK(restarted.app.editor.song() == makeNewProject());
-    CHECK(restarted.app.editor.song().instruments.size() == 5);
+    CHECK(restarted.app.editor.song().instruments.size() == 6);
     CHECK(restarted.desk.question() == nullptr);
     CHECK(restarted.desk.file() == juce::File{});
     CHECK_FALSE(restarted.desk.hasUnsavedChanges());
@@ -269,16 +269,16 @@ TEST_CASE("first run ships _template.rib without overwriting user edits")
     const auto templateFile = folders.songs.getChildFile("_template.rib");
     REQUIRE_FALSE(templateFile.exists());
 
-    // First run writes the built-in 5-instrument starter song and initializes the persisted default setting.
+    // First run writes the built-in starter song and initializes the persisted default setting.
     {
         TemplateSession firstRun{folders, settingsFile, true};
         REQUIRE(templateFile.existsAsFile());
         const auto parsed = openSongFile(realDisk(), pathTo(templateFile), soundRulesOf(controlTable()));
         REQUIRE(parsed.ok());
         CHECK(parsed.value().song == finishedSong(makeNewProject(), soundRulesOf(controlTable())));
-        CHECK(parsed.value().song.instruments.size() == 5);
+        CHECK(parsed.value().song.instruments.size() == 6);
         CHECK(firstRun.app.settings.getValue("files.defaultTemplate") == templateFile.getFullPathName());
-        CHECK(firstRun.app.editor.song().instruments.size() == 5);
+        CHECK(firstRun.app.editor.song().instruments.size() == 6);
         CHECK(firstRun.desk.file() == juce::File{});
         CHECK_FALSE(firstRun.desk.hasUnsavedChanges());
     }

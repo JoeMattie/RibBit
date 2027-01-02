@@ -12,7 +12,7 @@ inline const juce::String defaultTemplateSetting = "files.defaultTemplate";
 // Where the shipped built-in template lives in the default songs folder. Empty without a songs folder.
 juce::File shippedTemplateFile(const AppFolders&);
 
-// Writes the built-in 5-instrument starter song as _template.rib when absent. Never overwrites an existing file.
+// Writes the built-in starter song as _template.rib when absent. Never overwrites an existing file.
 void ensureShippedTemplate(Disk&, const AppFolders&);
 
 // The persisted default template path if set, or empty when unset.
