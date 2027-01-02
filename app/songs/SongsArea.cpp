@@ -90,7 +90,14 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     strip.onChangeNumber = whenUsable([this](OrderSlot slot, PatternId pattern) {
         return arranger.changeNumber(slot, pattern);
     });
-    strip.onSelectBlock = whenTappable([this](const songs::PatternBlock& block) { selectBlock(block); });
+    strip.onSelectCells = whenTappable([this](const CellSelection& cells, bool requirePattern) {
+        if (requirePattern && songs::patternsIn(context.editor.song().order, songs::patternBlock(cells.bounds())).empty())
+            return arranger.selectBlock(std::nullopt);
+        isChoosingGroup = false;
+        chosenFirst.reset();
+        workspace.setGroup(std::nullopt);
+        arranger.selectCells(cells);
+    });
     strip.onEndBlock = whenTappable([this] {
         if (workspace.openPatternSelection())
             workspace.cancelHalfDone();
@@ -535,6 +542,7 @@ songs::StripState SongsArea::stripState() const
                             .group = workspace.group(),
                             .looped = workspace.loopedPlaces(),
                             .block = arranger.block(),
+                            .cells = arranger.selectedCells(),
                             .staysAtSlot = workspace.staysAtSlot(),
                             .keepsPlayingSectionInView = workspace.keepsPlayingSectionInView(),
                             .copyStep = workspace.copyStep(),

@@ -651,3 +651,29 @@ TEST_CASE("Pattern Grid single-click selection and non-marquee gestures stay unc
         CHECK(rig.order() == "00/01 02/03");
     }
 }
+
+TEST_CASE("Shift clicks keep the original anchor across pattern boxes")
+{
+    BoxRig rig;
+    rig.press(left, rig.middleOf(OrderSlot{1, 1}));
+    rig.letGo();
+    for (const OrderSlot end : {OrderSlot{0, 0}, OrderSlot{3, 2}}) {
+        rig.press(shiftLeft, rig.middleOf(end));
+        rig.letGo();
+        CHECK(rig.box() == SeenBox{songs::blockBetween({1, 1}, end), Look::done});
+    }
+    CHECK(rig.order() == asBefore);
+}
+
+TEST_CASE("Shift at press keeps drawing a pattern box after a slip and key release")
+{
+    BoxRig rig;
+    const auto start = rig.middleOf(OrderSlot{0, 0});
+    rig.press(shiftLeft, start);
+    rig.mouse.dragTo(start.translated(6, 0));
+    rig.mouse.held = juce::ModifierKeys{left};
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 1}));
+    rig.letGo();
+    CHECK(rig.box() == SeenBox{{{0, 2}, 0, 1}, Look::done});
+    CHECK(rig.order() == asBefore);
+}

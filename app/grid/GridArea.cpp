@@ -130,12 +130,13 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
                       .pressed = PressTime::of(event),
                       .button = button,
                       .kind = kindOfPress(lastClick, *slot, event),
+                      .selectionKeys = SelectionKeys::atPress(event),
                       .isPlain = !event.mods.isAnyModifierKeyDown()};
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
     if (press->kind == PressKind::secondPress && event.source.isMouse())
         if (const auto* note = std::get_if<Note>(&lastClick->contents))
             press->noteToClear = *note;
-    if (press->isTap() && !press->noteToClear)
+    if (press->isTap() && !press->selectionKeys.add && !press->noteToClear)
         workspace.hearSlot(*slot);
 }
 
@@ -193,6 +194,12 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
         }
         [[fallthrough]];
     case PressKind::tap:
+        if (done.selectionKeys.extend || done.selectionKeys.add) {
+            auto cells = workspace.selectedCells();
+            cells.click({done.from.step, done.from.track}, done.selectionKeys.extend, done.selectionKeys.add);
+            workspace.selectCells(cells);
+            break;
+        }
         workspace.tapSlot(done.from, done.isPlain);
         click = Click{.patterns = done.patterns,
                       .slot = done.from,
@@ -370,6 +377,8 @@ GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick,
     const auto& held = event.mods;
     const auto contents = workspace.shownContents(slot);
     const auto button = buttonOf(event);
+    if (SelectionKeys::atPress(event).add)
+        return PressKind::tap;
     if (button == PressButton::middle || (button == PressButton::left && held.isCtrlDown() &&
                                           event.source.isMouse() && workspace.side() == PatternSide::notes))
         return PressKind::cloneClick;
@@ -718,8 +727,13 @@ SlotRect GridArea::slotsInBox(const GridPress& drag) const
 
 void GridArea::drawSelection(const GridPress& done)
 {
-    if (done.to != done.from)
-        workspace.select(slotsInBox(done));
+    if (done.to == done.from)
+        return;
+    auto cells = workspace.selectedCells();
+    const auto box = slotsInBox(done);
+    cells.select({box.step, box.track, box.steps, box.tracks}, {done.from.step, done.from.track},
+                 done.selectionKeys.extend && done.selectionKeys.add);
+    workspace.selectCells(cells);
 }
 
 void GridArea::drop(const GridPress& done)
