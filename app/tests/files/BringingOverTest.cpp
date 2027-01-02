@@ -115,6 +115,23 @@ TEST_CASE("bringing over: the old template only needs a new name when its bytes 
         CHECK(copies.songInNewer("_template2") == "taken");
         CHECK(copies.songInNewer("_template") == "new");
     }
+    SUBCASE("a sound comes over without needing a new name")
+    {
+        {
+            Started older{copies, copies.older};
+            older.saveSound("Bass");
+        }
+        DeskRig::putOnDisk(current, "new");
+        Started rig{copies};
+        rig.answer("Bring over");
+        REQUIRE(rig.desk.question());
+        CHECK(rig.sounds() == "Bass");
+        CHECK(copies.songInNewer("_template2") == "old");
+        CHECK(copies.songInNewer("_template") == "new");
+        CHECK(rig.asked().contains("songs and sounds"));
+        CHECK_FALSE(rig.askedText().contains("Both are"));
+        CHECK(rig.desk.question()->lines.contains("Your old template file has been renamed to _template2.rib"));
+    }
     SUBCASE("a song also needs a new name")
     {
         copies.saveInOlder("Bus", "bus");

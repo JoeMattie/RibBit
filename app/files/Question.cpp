@@ -268,7 +268,7 @@ Question haveNewNames(const std::vector<std::string>& arrivedNames, const Brough
     auto all = arrivedNames;
     std::ranges::transform(end.newNames, std::back_inserter(all), &NewName::got);
     const auto place = " in the folder " + Kinds{all}.pathIn(folders) + ".";
-    if (names.size() == 1 && isTemplate(end.newNames.front()))
+    if (end.files == 1 && names.size() == 1 && isTemplate(end.newNames.front()))
         return message(lines[0], reason + "Both are" + place);
     if (end.files == 1 && names.size() == 1)
         return message(quoted(shortNameOf(names.front())) + " is " + arrived + " as " +
