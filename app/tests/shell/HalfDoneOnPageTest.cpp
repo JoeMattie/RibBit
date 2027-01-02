@@ -156,6 +156,30 @@ struct Button {
 const std::vector buttons{Button{"Clone", cloneTitle}, Button{"Select", selectTitle}};
 } // namespace
 
+TEST_CASE("Velocity dims its fill and thumb while Clone or Select waits")
+{
+    for (const auto& button : buttons) {
+        CAPTURE(button.name);
+        look::AppLookAndFeel theme;
+        VelocityPage rig;
+        rig.page.setLookAndFeel(&theme);
+        const auto checkColours = [&](juce::Colour fill, juce::Colour thumb) {
+            auto& slider = rig.slider();
+            REQUIRE(slider.isShowing());
+            const auto image = slider.createComponentSnapshot(slider.getLocalBounds());
+            const auto centre = rig.placeOf(rig.usual).roundToInt();
+            CHECK(image.getPixelAt(centre.x, centre.y + 15) == fill);
+            CHECK(image.getPixelAt(centre.x, centre.y) == thumb);
+        };
+        checkColours(look::colour::active, look::colour::text);
+        pressByScreenReader(rig, button.title);
+        REQUIRE_FALSE(rig.slider().isEnabled());
+        checkColours(look::colour::outline, look::colour::outline);
+        rig.type(juce::KeyPress::escapeKey);
+        checkColours(look::colour::active, look::colour::text);
+    }
+}
+
 TEST_CASE("Velocity is disabled while Clone or Select waits, and nothing changes it until they end")
 {
     for (const auto& button : buttons)
