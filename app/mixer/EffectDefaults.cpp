@@ -604,7 +604,7 @@ Presets presetsOf(const Stutter& usual)
          Stutter{.length = StutterLength{1}, .every = StutterEvery{3}}},
         {"Reverse Chop", "Play each slice backwards with a gap before the next",
          Stutter{.length = StutterLength{5}, .reverse = true, .chop = true}},
-        {"Rising Stutter", "Climb two semitones with each repeat and swell",
+        {"Rising Stutter", "Repeat two semitones above the original and swell",
          Stutter{.length = StutterLength{2}, .pitch = StutterPitch{2}, .fade = StutterFade{50}}},
         {"Tape Drag", "Slow the repeats to a crawl as they fade out",
          Stutter{.length = StutterLength{7}, .fade = StutterFade{-60}, .slowDown = StutterSlow{95}}},
