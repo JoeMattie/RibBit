@@ -91,14 +91,14 @@ std::vector<float> normalizedMono(const RenderedPreview& audio)
 
 } // namespace
 
-TEST_CASE("Factory Crash offers 49 distinct, audible, non-clipping drum accents")
+TEST_CASE("Factory Crash offers 64 distinct, audible, non-clipping drum accents")
 {
     const auto folders = factoryFolders();
     const auto found = std::ranges::find(folders, std::string_view("Crash"), &FactoryFolder::name);
     REQUIRE(found != folders.end());
 
     const auto& presets = found->presets;
-    REQUIRE(presets.size() == 49);
+    REQUIRE(presets.size() == 64);
     CHECK(factoryDefault(Family::crash).name == "Bronze Crash");
     CHECK(&factoryPresets(Family::crash) == &presets);
 

@@ -12,10 +12,10 @@
 
 using namespace iconsequence;
 
-TEST_CASE("Factory Snare offers 34 distinct drum hits")
+TEST_CASE("Factory Snare offers 64 distinct drum hits")
 {
     const auto& presets = factoryPresets(Family::snare);
-    REQUIRE(presets.size() == 34);
+    REQUIRE(presets.size() == 64);
     CHECK(factoryDefault(Family::snare).name == "Copper Crack");
 
     std::set<std::string> names;
