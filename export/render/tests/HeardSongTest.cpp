@@ -143,12 +143,26 @@ TEST_CASE("four tracks that are silent together are left out and named, and the 
     CHECK(file.left == exported(withoutNotesOfFirstPattern(song)).left);
 }
 
-TEST_CASE("four tracks that are turned down to 0 still work a compressor or Follow in the file, as in playback")
+TEST_CASE("four tracks that are turned down to 0 still drive shared effects in the file, as in playback")
 {
     Song song = twoRows();
     SUBCASE("a compressor")
     {
         song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}, .ratio = CompressorRatio{40}};
+    }
+    SUBCASE("an EQ with Threshold")
+    {
+        Eq eq;
+        eq.bands[0] = {.type = EqBand::Type::lowShelf, .frequency = EqFrequency{2000},
+            .gain = EqGain{-24}, .threshold = EqThreshold{-24}};
+        song.effects[0] = eq;
+        song.tracks[4].volume = Volume{20};
+        SUBCASE("Threshold comes from an automation note")
+        {
+            std::get<Eq>(song.effects[0]).bands[0].threshold.reset();
+            song.patterns[1].automation[{0, 0}].changes["effect.1.eq.band.1.threshold"] = -24.0;
+        }
+        SUBCASE("Threshold is set in the mixer") {}
     }
     SUBCASE("a filter with Follow")
     {
