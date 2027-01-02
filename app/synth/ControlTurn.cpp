@@ -1,5 +1,6 @@
 #include "ControlTurn.h"
 #include "ValueText.h"
+#include "core/model/DrawnWave.h"
 
 #include <algorithm>
 #include <cmath>
@@ -77,7 +78,7 @@ void ControlTurn::moveTo(double position, bool isDrag)
     // Only a finger can be past the end, and has to come back from there. The wheel and the keys turn at once.
     if (!isDrag || stepDistance() == 0) {
         const auto first = -running->toStepAbove;
-        const auto last = lastPlace() + running->toStepBelow;
+        const auto last = running->last + running->toStepBelow;
         position = std::clamp(position, first, last);
         if (position == first || position == last)
             running->wheel.reset();
@@ -90,6 +91,11 @@ void ControlTurn::moveTo(double position, bool isDrag)
     if (isAtStart && !running->hasMoved)
         return;
     running->hasMoved = true;
+    // Trying a saved wave can hide the drawing that was last in this sound's list.
+    if (info.control == Control::waveform && value >= instrument.choicesNow(info) && running->setting.drawnWave) {
+        instrument.put(info, {std::string{drawnWaveform}, running->setting.drawnWave}, running->turn.get());
+        return;
+    }
     const auto isAsBefore = isAtStart && !running->isOnlyHeard;
     const auto setting = isAsBefore ? running->setting : instrument.settingAt(info, value, running->setting);
     instrument.put(info, setting, running->turn.get());
@@ -118,6 +124,7 @@ bool ControlTurn::start(bool isDrag)
                       .isOnlyHeard = instrument.isOnlyHeard(info),
                       .value = value,
                       .start = position,
+                      .last = isList() ? (instrument.choicesNow(info) - 1) * stepDistance() : 1,
                       .position = position};
     if (const auto step = stepDistance(); step > 0 && !isList() && valueAt(info, position) != value) {
         running->toStepBelow = position - std::floor(position / step) * step;
@@ -134,19 +141,12 @@ double ControlTurn::valueNow() const
     if (std::abs(way) < (isBetweenSteps ? stepDistance() - rounding : rounding))
         return running->value;
     if (isList())
-        return std::round(std::clamp(running->position, 0.0, lastPlace()) / stepDistance());
+        return std::round(std::clamp(running->position, 0.0, running->last) / stepDistance());
     const auto position = running->position + (way > 0 ? -running->toStepBelow : running->toStepAbove);
     const auto value = valueAt(info, std::clamp(position, 0.0, 1.0));
     const auto whole = std::round(value);
     const auto isWhole = std::abs(value - whole) < rounding; // 0.29 * 100 is a little less than 29.
     return goesByPercents() && isWhole ? whole : value;
-}
-
-// The list of waves can go on after the choices in the table. A drawn wave that the person does not keep is the last one
-// there, and gone from it as soon as another one is chosen. This turn can still lead back to it.
-double ControlTurn::lastPlace() const
-{
-    return isList() ? std::max((instrument.choicesNow(info) - 1) * stepDistance(), running->start) : 1;
 }
 
 void ControlTurn::end()
