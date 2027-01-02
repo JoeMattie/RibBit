@@ -806,3 +806,23 @@ TEST_CASE("Offset survives when the edit itself frees the next step")
     CHECK(std::get<Note>(gridIn(editor).at({0, 0})).offset == NoteOffset{});
     CHECK(gridIn(editor).at({0, 1}) == Slot{late});
 }
+
+TEST_CASE("Paste clears a shared pattern offset without restoring the old pitch")
+{
+    Song song = songWithFourPatterns();
+    song.order.at(shown).at(1) = song.order.at(shown).at(0);
+    slotIn(song, shown, {0, 5}) = Note{.pitch = Pitch{60}, .offset = NoteOffset{12}};
+    Editor editor{song};
+    const auto before = editor.snapshot();
+    SlotBlock block{5, 2, std::vector<Slot>(10, Empty{})};
+    block.slots.front() = Note{.pitch = Pitch{72}};
+    block.slots.back() = Note{.pitch = Pitch{64}};
+    REQUIRE(editor.apply(pasteSlots(shown, {0, 5}, block, {.gaps = Gaps::keep})).ok());
+    const auto after = gridIn(editor);
+    const auto& left = std::get<Note>(after.at({0, 5}));
+    CHECK(left.pitch.value() == 72);
+    CHECK(left.offset == NoteOffset{});
+    CHECK(std::get<Note>(after.at({4, 6})).pitch.value() == 64);
+    REQUIRE(editor.undo().has_value());
+    CHECK(editor.snapshot() == before);
+}
