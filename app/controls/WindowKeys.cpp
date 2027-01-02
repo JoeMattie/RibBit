@@ -37,6 +37,8 @@ bool WindowKeys::keyPressed(const juce::KeyPress& key, juce::Component*)
 {
     constexpr int checksPerSecond = 30;
     const int code = key.getKeyCode();
+    if (code == juce::KeyPress::tabKey)
+        return onDown && onDown(key);
     if (const auto press = pressed.find(code); press != pressed.end()) {
         const bool counts = press->second.counts;
         const bool isShortcut = key.getModifiers().isAnyModifierKeyDown();
