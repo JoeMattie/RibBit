@@ -73,21 +73,45 @@ struct SongWithSnare {
 };
 } // namespace
 
-TEST_CASE("after the app starts again, Save writes over the sound that the song file names, without a question")
+TEST_CASE("after the app starts again, Save asks before replacing the named own sound and remembers Replace")
 {
     const SongWithSnare song;
     REQUIRE(song.soundInFile() == "own Snare");
     SoundsApp app{song.folders};
     app.rig.open(song.bus);
     app.waitForOwnSound("Snare");
-    const auto before = song.soundFileOf("Snare").loadFileAsString();
+    const auto snare = song.soundFileOf("Snare");
+    const auto before = snare.loadFileAsString();
     app.instrument.set(controlInfo(Control::tune), 7);
     std::optional<OpenInstrument::SaveAnswer> answer;
     app.instrument.save([&](const auto& given) { answer = given; });
     REQUIRE(app.rig.waitUntil([&] { return answer.has_value(); }));
+    REQUIRE(answer->onlyWhenAsked);
+    CHECK(answer->onlyWhenAsked->name == "Snare");
+    const SoundFolder folder{SoundFolder::Kind::own};
+    CHECK(answer->onlyWhenAsked->folder == folder);
+    CHECK(answer->whereItIs.isEmpty());
+    CHECK(snare.loadFileAsString() == before);
+    CHECK(app.instrument.value(controlInfo(Control::tune)) == 7);
+
+    REQUIRE(app.instrument.saveAs("Snare", folder, app.presets.soundNamed("Snare", folder)).ok());
+    juce::String saved;
+    app.instrument.whenSaved([&](const auto& where) { saved = where; });
+    REQUIRE(app.rig.waitUntil([&] { return saved.isNotEmpty(); }));
+    const auto checkTune = [&](double tune) {
+        const auto read = soundFromText(snare.loadFileAsString().toStdString(), soundRulesOf(controlTable()));
+        REQUIRE(read.ok());
+        CHECK(read.value().sound.controls.at("tune") == ControlValue{tune});
+    };
+    checkTune(7);
+
+    app.instrument.set(controlInfo(Control::tune), 8);
+    answer.reset();
+    app.instrument.save([&](const auto& given) { answer = given; });
+    REQUIRE(app.rig.waitUntil([&] { return answer.has_value(); }));
     CHECK_FALSE(answer->onlyWhenAsked);
     CHECK(answer->whereItIs.isNotEmpty());
-    CHECK(app.rig.waitUntil([&] { return song.soundFileOf("Snare").loadFileAsString() != before; }));
+    checkTune(8);
     CHECK(app.rig.app.editor.song().savedSounds.empty());
 }
 
