@@ -157,7 +157,7 @@ TEST_CASE("the Options drawer opens directly below its button in every window")
     }
 }
 
-TEST_CASE("the Options drawer stays inside the right edge when Velocity and Offset move its button")
+TEST_CASE("the Options drawer stays at the right edge when Velocity and Offset become available")
 {
     PageRig rig;
     rig.put(0, 1, noteWith(60));
@@ -167,7 +167,7 @@ TEST_CASE("the Options drawer stays inside the right edge when Velocity and Offs
     rig.type(juce::KeyPress{juce::KeyPress::rightKey});
     REQUIRE(rig.isDrawerOpen());
     const auto button = rig.onPage(rig.options());
-    REQUIRE(button.getCentreX() != before.getCentreX());
+    REQUIRE(button == before);
     const auto drawer = rig.onPage(*partOf<OptionsArea>(rig.page));
     const int rightLimit = rig.page.getWidth() - look::size::gap;
     CHECK(button.getCentreX() + drawer.getWidth() / 2 > rightLimit);

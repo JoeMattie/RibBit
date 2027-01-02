@@ -484,8 +484,8 @@ TEST_CASE("pictures of keyboard focus on Play and Delete and an empty slot")
     window.grabKeyboardFocus();
     rig.app.workspace.tapSlot({3, 9});
     deliverMessages();
-    REQUIRE_FALSE(find(*rig.page, "Delete notes").isShowing());
-    rig.keepInEverySize("delete-hidden");
+    REQUIRE_FALSE(find(*rig.page, "Delete notes").isEnabled());
+    rig.keepInEverySize("delete-disabled");
 }
 
 TEST_CASE("pictures of all hotkeys, with the pointer on the logo or the field in the open mixer")
@@ -1011,6 +1011,7 @@ TEST_CASE("the view buttons outline Automation, RACK and Mixer independently")
         }
     };
     check("views", false, false, false);
+    click(page, "Edit");
     click(page, "Copy");
     click(page, "Options");
     rig.keepInEverySize("views-busy-drawer");
@@ -1430,19 +1431,13 @@ TEST_CASE("Pattern Grid actions show the shared icons above their labels")
         CAPTURE(width);
         PageWithNotes rig;
         REQUIRE(rig.app.workspace.openSong(songWithFourPatterns(), 0).ok());
+        rig.app.workspace.selectInOrder(0, 0);
         deliverMessages();
         auto& page = *rig.page;
         page.setSize(width, width * 5 / 8);
         click(page, "Switch grid focus");
         const auto suffix = juce::String(width) + "x" + juce::String(page.getHeight());
         keepToLookAt(page, "pattern-actions-" + suffix);
-        rig.app.workspace.setGroup(PlaceRange{0, 0});
-        deliverMessages();
-        click(page, "Copy group");
-        rig.app.workspace.setGroup(std::nullopt);
-        deliverMessages();
-        keepToLookAt(page, "pattern-paste-" + suffix);
-
         const auto check = [&](const char* name, Icon icon, const char* label) {
             CAPTURE(juce::String{name});
             auto& button = find(page, name);
@@ -1466,9 +1461,41 @@ TEST_CASE("Pattern Grid actions show the shared icons above their labels")
         check("Clone", Icon::clone, "Clone");
         check("Repeat", Icon::cloneToTheRight, "Repeat");
         check("Delete", Icon::clear, "Delete");
+        click(page, "Edit");
+        rig.app.workspace.setGroup(PlaceRange{0, 0});
+        deliverMessages();
+        click(page, "Copy group");
+        rig.app.workspace.setGroup(std::nullopt);
+        deliverMessages();
+        keepToLookAt(page, "pattern-paste-" + suffix);
+
         check("Copy pattern notes", Icon::copy, "Copy");
         check("Paste group as clones", Icon::paste, "Paste clone");
         check("Paste group as repeats", Icon::paste, "Paste repeat");
+    }
+}
+
+TEST_CASE("pictures of Edit off and on in both grids")
+{
+    for (const int width : {960, 1280}) {
+        PageWithNotes rig;
+        rig.editOrder([](auto& order) {
+            while (order.size() < 8)
+                order.push_back(Column::with(*order.front().at(0)));
+        });
+        rig.app.workspace.selectInOrder(0, 0);
+        deliverMessages();
+        auto& page = *rig.page;
+        page.setSize(width, width * 5 / 8);
+        const auto suffix = juce::String(width) + "x" + juce::String(page.getHeight());
+        for (const auto* grid : {"Note", "Pattern"}) {
+            for (const auto* state : {"Off", "On"}) {
+                keepToLookAt(page, juce::String(grid) + "-Edit-" + state + "-" + suffix);
+                click(page, "Edit");
+                deliverMessages();
+            }
+            click(page, "Switch grid focus");
+        }
     }
 }
 

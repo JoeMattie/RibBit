@@ -76,6 +76,18 @@ struct SecondStick {
 };
 } // namespace
 
+TEST_CASE("Delete: a spare copy for one version does not promise copies for the others")
+{
+    TwoCopies copies;
+    WithBus rig{copies};
+    const auto other = rig.song("Bus v2");
+    rig.putOnDisk(other, "bus v2");
+    rig.desk.deleteVersions("Bus", {rig.bus, other});
+    rig.settle();
+    REQUIRE(rig.asked().contains("2 versions"));
+    CHECK_FALSE(rig.askedText().contains("spare copies"));
+}
+
 TEST_CASE("Delete: the question says when there is a spare copy, and only then")
 {
     TwoCopies copies;
