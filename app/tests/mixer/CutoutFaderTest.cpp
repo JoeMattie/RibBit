@@ -72,8 +72,11 @@ TEST_CASE("raised Mute and Solo mark automation with a filled corner")
     const FlankGeometry flank{.xa = 2, .xb = 21};
     for (const auto& [top, bottom] : {std::pair{muteV0Rel, muteV1Rel}, {soloV0Rel, soloV1Rel}}) {
         juce::Image image{juce::Image::ARGB, 24, 165, true};
-        juce::Graphics g{image};
-        paintSideInNoteOutline(g, flank, top, bottom);
+        {
+            // Direct2D finishes drawing when the graphics context goes out of scope.
+            juce::Graphics g{image};
+            paintSideInNoteOutline(g, flank, top, bottom);
+        }
         const int y = juce::roundToInt(flank.screenY(0, top)) + 3;
         CHECK(image.getPixelAt(5, y).isOpaque());
         CHECK(image.getPixelAt(12, y).isTransparent());
