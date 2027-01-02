@@ -6,6 +6,34 @@ namespace iconsequence {
 namespace {
 constexpr auto howToMove = "\nDrag it onto one of your folders to move it there, or onto This song to copy it";
 constexpr auto howToCopy = "\nDrag it onto one of your folders to copy it there";
+
+class FavoriteStar final : public juce::Button {
+public:
+    static constexpr int size = 20;
+
+    explicit FavoriteStar(const juce::Button& soundButton) : Button("Favorite"), sound(soundButton)
+    {
+        setToggleable(true);
+        setWantsKeyboardFocus(false); // Tab still steps through the sounds.
+    }
+
+    void paintButton(juce::Graphics& g, bool hovered, bool down) override
+    {
+        juce::Path star;
+        star.addStar(getLocalBounds().toFloat().getCentre(), 5, 3.4f, 7.0f);
+        const auto ink = sound.getToggleState()        ? look::colour::textOnActive
+                         : getToggleState() || hovered ? look::colour::active
+                                                       : look::colour::textQuiet;
+        g.setColour(ink.withMultipliedAlpha(isEnabled() ? 1.0f : 0.5f));
+        if (getToggleState() != down)
+            g.fillPath(star);
+        else
+            g.strokePath(star, juce::PathStrokeType{hovered ? 1.8f : 1.2f});
+    }
+
+private:
+    const juce::Button& sound;
+};
 } // namespace
 
 class SoundList::FolderButton final : public juce::TextButton {
@@ -62,6 +90,17 @@ public:
     SoundButton(SoundList& list, const PresetList::Entry& entry)
         : PreviewButton(list.preview, toText(entry.sound->name)), which(whichIs(entry)), sound(*entry.sound)
     {
+        if (entry.isBuiltIn() || entry.isOwn()) {
+            look::setFreeAtRight(*this, FavoriteStar::size);
+            addAndMakeVisible(star);
+            star.setTitle("Favorite " + getButtonText());
+            star.onClick = [this, &list] {
+                if (list.sounds->isScrolling())
+                    return;
+                list.order.toggleFavorite(list.chosen, getButtonText());
+                list.refresh();
+            };
+        }
         begin = [this, &list] {
             return list.preview.holdPreset(std::cref(sound), list.instrument.hasAlready(sound, which.first));
         };
@@ -95,6 +134,17 @@ public:
         }
     }
 
+    void resized() override
+    {
+        star.setBounds(getWidth() - FavoriteStar::size, 0, FavoriteStar::size, FavoriteStar::size);
+    }
+
+    void showFavorite(bool favorite)
+    {
+        star.setToggleState(favorite, juce::dontSendNotification);
+        star.setTooltip(favorite ? "Remove from favorites" : "Add to favorites");
+    }
+
     bool isTarget = false;
     bool isBuiltIn() const { return which.first == SoundId{}; }
     bool shows(const PresetList::Entry& entry) const { return sound == *entry.sound && which == whichIs(entry); }
@@ -102,6 +152,7 @@ public:
     const WhichSound which;
 
 private:
+    FavoriteStar star{*this};
     const Instrument sound;
 };
 
@@ -161,8 +212,11 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview, j
                     return chosen.kind == SoundFolder::Kind::defaults ? std::nullopt : targetAt(place);
                 if (order.mode() != SoundOrder::Mode::custom || chosen.kind == SoundFolder::Kind::song)
                     return std::nullopt;
-                const auto* target = sounds->buttonAt(sounds->view().getLocalPoint(&folders->view(), place));
-                if (!target || target->getButtonText() == toText(drag.carried()->second))
+                const auto point = sounds->view().getLocalPoint(&folders->view(), place);
+                const auto* target = dynamic_cast<const SoundButton*>(sounds->view().getComponentAt(point));
+                const auto source = toText(drag.carried()->second);
+                if (!target || target->getButtonText() == source ||
+                    order.isFavorite(source) != order.isFavorite(target->getButtonText()))
                     return std::nullopt;
                 return target->getButtonText();
             },
@@ -405,7 +459,9 @@ void SoundList::showSounds(const std::optional<WhichSound>& inUse)
                          ? "Save as can put a sound in here."
                          : "No sounds in here yet. Save as can put one into this folder.");
     for (const auto& button : sounds->all()) {
-        button->setToggleState(static_cast<const SoundButton&>(*button).which == inUse, juce::dontSendNotification);
+        auto& sound = static_cast<SoundButton&>(*button);
+        sound.showFavorite(order.isFavorite(sound.getButtonText()));
+        sound.setToggleState(sound.which == inUse, juce::dontSendNotification);
         button->setEnabled(!isSaving);
     }
     const auto isOtherFolder = chosen != shown;
