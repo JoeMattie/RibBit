@@ -748,3 +748,81 @@ TEST_CASE("every slot edit refuses a selection outside the grid and a place that
         checkRefused(editor, pasteSlots(gone, {0, 0}, copySlots(gridIn(editor), SlotRect::wholeGrid())));
     }
 }
+
+TEST_CASE("Offset needs room on the same track and never wraps")
+{
+    auto editor = editorWith({endingWith("aa"), "a"});
+    REQUIRE(editor.apply(setOffset(shown, SlotRect::wholeGrid(), NoteOffset{12})).ok());
+    const auto grid = gridIn(editor);
+    CHECK(std::get<Note>(grid.at({0, stepCount - 2})).offset == NoteOffset{});
+    CHECK(std::get<Note>(grid.at({0, stepCount - 1})).offset == NoteOffset{12});
+    CHECK(std::get<Note>(grid.at({1, 0})).offset == NoteOffset{12});
+}
+
+TEST_CASE("Offset follows the final neighbours of a placed note in one undo step")
+{
+    const Note late{.offset = NoteOffset{12}};
+    Song song = songWithFourPatterns();
+    slotIn(song, shown, {0, 1}) = late;
+    slotIn(song, shown, {0, 5}) = late;
+    slotIn(song, shown, {0, 7}) = Note{};
+    // A previously saved pair elsewhere must survive this edit.
+    slotIn(song, shown, {1, 5}) = late;
+    slotIn(song, shown, {1, 6}) = Note{};
+    Editor editor{song};
+    const auto before = editor.snapshot();
+    const auto source = SlotRect::single({0, 1});
+    const auto block = copySlots(gridIn(editor), source);
+    SUBCASE("create") { REQUIRE(editor.apply(setSlot(shown, {0, 6}, late)).ok()); }
+    SUBCASE("move") { REQUIRE(editor.apply(moveSlots(shown, source, {0, 5})).ok()); }
+    SUBCASE("copy") { REQUIRE(editor.apply(copySlots(shown, source, {0, 5})).ok()); }
+    SUBCASE("paste") { REQUIRE(editor.apply(pasteSlots(shown, {0, 6}, block)).ok()); }
+    const auto after = gridIn(editor);
+    CHECK(std::get<Note>(after.at({0, 5})).offset == NoteOffset{});
+    CHECK(std::get<Note>(after.at({0, 6})).offset == NoteOffset{});
+    CHECK(after.at({1, 5}) == Slot{late});
+    REQUIRE(editor.undo().has_value());
+    CHECK(editor.snapshot() == before);
+}
+
+TEST_CASE("Offset survives when the edit itself frees the next step")
+{
+    const Note late{.offset = NoteOffset{12}};
+    auto editor = editorWith({"..a"});
+    REQUIRE(editor.apply(setSlot(shown, {0, 0}, late)).ok());
+    SUBCASE("move into the step before the source")
+    {
+        REQUIRE(editor.apply(setSlot(shown, {0, 2}, late)).ok());
+        REQUIRE(editor.apply(moveSlots(shown, SlotRect::single({0, 2}), {0, -1})).ok());
+    }
+    SUBCASE("paste erases the next step")
+    {
+        REQUIRE(editor.apply(pasteSlots(shown, {0, 1}, {1, 2, {late, Empty{}}})).ok());
+    }
+    SUBCASE("swap")
+    {
+        REQUIRE(editor.apply(setSlots(shown, {{{0, 1}, late}, {{0, 2}, Empty{}}})).ok());
+    }
+    CHECK(std::get<Note>(gridIn(editor).at({0, 0})).offset == NoteOffset{});
+    CHECK(gridIn(editor).at({0, 1}) == Slot{late});
+}
+
+TEST_CASE("Paste clears a shared pattern offset without restoring the old pitch")
+{
+    Song song = songWithFourPatterns();
+    song.order.at(shown).at(1) = song.order.at(shown).at(0);
+    slotIn(song, shown, {0, 5}) = Note{.pitch = Pitch{60}, .offset = NoteOffset{12}};
+    Editor editor{song};
+    const auto before = editor.snapshot();
+    SlotBlock block{5, 2, std::vector<Slot>(10, Empty{})};
+    block.slots.front() = Note{.pitch = Pitch{72}};
+    block.slots.back() = Note{.pitch = Pitch{64}};
+    REQUIRE(editor.apply(pasteSlots(shown, {0, 5}, block, {.gaps = Gaps::keep})).ok());
+    const auto after = gridIn(editor);
+    const auto& left = std::get<Note>(after.at({0, 5}));
+    CHECK(left.pitch.value() == 72);
+    CHECK(left.offset == NoteOffset{});
+    CHECK(std::get<Note>(after.at({4, 6})).pitch.value() == 64);
+    REQUIRE(editor.undo().has_value());
+    CHECK(editor.snapshot() == before);
+}
