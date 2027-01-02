@@ -1109,8 +1109,11 @@ EffectKind pumper()
                                       "How the sound comes back. At 0% most of it comes early, at 100% most of it "
                                       "comes late",
                                       percent)}},
-            {{setting<&Pumper::shift>("shift", "Shift", "How much later each dip comes. Below 0% it comes earlier",
-                                      signedPercent)}},
+            {{setting<&Pumper::shift>(
+                "shift", "Shift",
+                "Below 0% each dip comes earlier. Above 0% it comes later. Reverse swaps these directions unless a "
+                "Sidechain track starts the dips",
+                signedPercent)}},
             {{setting<&Pumper::sidechain>("sidechain", "Sidechain",
                                           "The track whose notes start the dips, also while muted", trackOrOff)}},
             {{pumperBass()}},
