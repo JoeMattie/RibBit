@@ -1,4 +1,5 @@
 #include "SinglePatterns.h"
+#include "core/edit/InstrumentCommands.h"
 #include "files/NewProject.h"
 
 using namespace iconsequence;
@@ -537,4 +538,66 @@ TEST_CASE("opening a song starts afresh")
     song.order.clear();
     CHECK_FALSE(workspace.openSong(song).ok());
     CHECK(rig.app.editor.song().name == "Other");
+}
+
+TEST_CASE("disjoint note edits leave the middle note alone and undo together")
+{
+    Rig rig;
+    auto& w = rig.app.workspace;
+    REQUIRE(w.change(addInstrument(Instrument{.name = "Lead", .controls = {}})));
+    for (int step : {0, 1, 2})
+        rig.put(0, step, noteWith(60, 90));
+    rig.app.toggles.set(Toggle::velocityChangesSelection, true);
+    CellSelection cells;
+    cells.click({2, 0}, false, true);
+    w.selectCells(cells);
+    const auto before = rig.app.editor.song();
+    for (int shift : {1, -1, 3, -3, 5, -5, 12, -12}) {
+        w.transpose(shift);
+        CHECK(rig.noteAt(0, 0)->pitch == Pitch{60 + shift});
+        CHECK(rig.noteAt(0, 1)->pitch == Pitch{60});
+        CHECK(rig.noteAt(0, 2)->pitch == Pitch{60 + shift});
+        w.undo();
+        CHECK(rig.app.editor.song() == before);
+    }
+    w.setVelocity(Velocity{50});
+    w.setOffset(NoteOffset{6}, nullptr);
+    w.setGlideAtCursor(true);
+    w.setInstrument(InstrumentNumber{2});
+    w.setInstrumentOfNotes();
+    for (int step : {0, 2}) {
+        const auto note = rig.noteAt(0, step);
+        REQUIRE(note);
+        CHECK(note->velocity == Velocity{50});
+        CHECK(note->offset == NoteOffset{6});
+        CHECK(note->glide);
+        CHECK(note->instrument == InstrumentNumber{2});
+    }
+    CHECK(*rig.noteAt(0, 1) == noteWith(60, 90));
+    w.clear();
+    CHECK_FALSE(rig.noteAt(0, 0));
+    CHECK_FALSE(rig.noteAt(0, 2));
+    CHECK(rig.noteAt(0, 1));
+}
+
+TEST_CASE("disjoint cut and paste distinguish holes from selected empty slots")
+{
+    Rig rig;
+    auto& w = rig.app.workspace;
+    rig.app.toggles.set(Toggle::pastedGapsErase, true);
+    for (int step : {0, 1, 2, 4, 5, 6, 7})
+        rig.put(0, step, noteWith(60 + step));
+    CellSelection cells;
+    cells.select({2, 0, 2, 1}, {2, 0}, true);
+    w.selectCells(cells);
+    w.cut();
+    CHECK_FALSE(rig.noteAt(0, 0));
+    CHECK(rig.noteAt(0, 1));
+    CHECK_FALSE(rig.noteAt(0, 2));
+    w.tapSlot({0, 4});
+    w.paste();
+    CHECK(rig.at(0, 4) == Slot{noteWith(60)});
+    CHECK(rig.at(0, 5) == Slot{noteWith(65)});
+    CHECK(rig.at(0, 6) == Slot{noteWith(62)});
+    CHECK_FALSE(rig.noteAt(0, 7));
 }

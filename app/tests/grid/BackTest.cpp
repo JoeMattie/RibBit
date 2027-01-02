@@ -449,6 +449,28 @@ TEST_CASE("automation graph heights and vertical edits follow the travel of each
     }
 }
 
+TEST_CASE("disjoint automation drag previews both clusters before one drop")
+{
+    BackGrid t;
+    auto& w = t.context.workspace;
+    REQUIRE(t.context.editor.apply(setAutomationNote(w.shownPlace(), empty, {})).ok());
+    t.settle();
+    CellSelection cells{{8, 5, 1, 1}};
+    cells.click({12, 5}, false, true);
+    w.selectCells(cells);
+    const auto before = t.back();
+    t.finger.press(t.centreOf(filled));
+    t.finger.dragTo(t.centreOf({6, 10}));
+    const Automation after{{{6, 10}, dull}, {{6, 14}, {}}};
+    CHECK(t.grid.shownPicture().back == after);
+    CHECK(t.back() == before);
+    t.finger.release();
+    CHECK(t.back() == after);
+    CHECK(t.slots() == t.front);
+    w.undo();
+    CHECK(t.back() == before);
+}
+
 TEST_CASE("automation graph heights move smoothly between neighbouring EQ notches during Glide")
 {
     BackGrid t;

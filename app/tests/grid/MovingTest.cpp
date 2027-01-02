@@ -418,6 +418,72 @@ TEST_CASE("plain drag outside the note selection draws a box without changing sl
     }
 }
 
+TEST_CASE("disjoint drag previews overlap, cancels and clamps both clusters together")
+{
+    TestGrid t;
+    t.put({0, 0}, low);
+    t.put({0, 1}, Stop{});
+    t.put({0, 2}, high);
+    t.put({0, 3}, PatternBreak{});
+    auto& w = t.context.workspace;
+    CellSelection cells;
+    cells.click({2, 0}, false, true);
+    w.selectCells(cells);
+    t.finger.press(t.centreOf({0, 0}));
+    t.finger.dragTo(t.centreOf({0, 2}));
+    CHECK(t.grid.shownPicture().slots.at({0, 2}) == Slot{low});
+    CHECK(t.grid.shownPicture().slots.at({0, 4}) == Slot{high});
+    CHECK(t.grid.shownPicture().slots.at({0, 3}) == Slot{PatternBreak{}});
+    CHECK(t.slots().at({0, 2}) == Slot{high});
+    t.type(KeyPress{KeyPress::escapeKey});
+    t.finger.release();
+    CHECK(w.selectedCells() == cells);
+    CHECK(t.slots().at({0, 0}) == Slot{low});
+    t.finger.press(t.centreOf({0, 0}));
+    t.finger.dragTo(t.centreOf({0, 31}));
+    t.finger.release();
+    CHECK(t.slots().at({0, 29}) == Slot{low});
+    CHECK(t.slots().at({0, 31}) == Slot{high});
+    CHECK(t.slots().at({0, 1}) == Slot{Stop{}});
+    CHECK(w.selectedCells().contains(29, 0));
+    CHECK_FALSE(w.selectedCells().contains(30, 0));
+    w.undo();
+    CHECK(t.slots().at({0, 0}) == Slot{low});
+    CHECK(t.slots().at({0, 2}) == Slot{high});
+}
+
+TEST_CASE("disjoint selection stays put in the preview of an identical swap")
+{
+    TestGrid t;
+    t.put({6, 20}, low);
+    t.put({1, 25}, low);
+    CellSelection cells;
+    cells.click({1, 1}, false, true);
+    t.context.workspace.selectCells(cells);
+    t.finger.press(t.centreOf({6, 20}));
+    t.finger.dragTo(t.centreOf({1, 25}));
+    CHECK_FALSE(t.grid.shownPicture().liftedFrom);
+    CHECK(t.grid.shownPicture().selection == t.context.workspace.selection());
+    t.finger.release();
+    CHECK(t.context.workspace.selectedCells() == cells);
+}
+
+TEST_CASE("disjoint Forward Delete skips the unselected note")
+{
+    TestGrid t;
+    for (int step : {0, 1, 2})
+        t.put({0, step}, low);
+    CellSelection cells{{0, 0, 3, 1}};
+    cells.click({1, 0}, false, true);
+    t.context.workspace.selectCells(cells);
+    const auto before = t.slots();
+    t.type(KeyPress{KeyPress::deleteKey});
+    CHECK(filledSlots(t.slots()) == 1);
+    CHECK(t.slots().at({0, 1}) == Slot{low});
+    t.context.workspace.undo();
+    CHECK(t.slots() == before);
+}
+
 TEST_CASE("Offset conflicts resolve in the drag preview and undo with the drop")
 {
     TestGrid t;

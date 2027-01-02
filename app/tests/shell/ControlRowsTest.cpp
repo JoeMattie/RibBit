@@ -79,6 +79,58 @@ const std::vector<juce::Point<int>> sizes{{1280, 800}, {960, 600}};
 
 } // namespace
 
+TEST_CASE("disjoint controls work with an empty cursor and Select all also enables Offset")
+{
+    RowsPage rig;
+    rig.app.toggles.set(Toggle::velocityChangesSelection, true);
+    rig.put(2, 5, noteWith(63));
+    CellSelection cells{{4, 1, 1, 1}};
+    cells.select({8, 4, 2, 1}, {8, 4}, true);
+    rig.workspace.selectCells(cells);
+    deliverMessages();
+    SUBCASE("Delay only the selected notes")
+    {
+        REQUIRE(find(rig.page, "Offset").isShowing());
+        rig.clickButton("Offset");
+        rig.clickButton("Offset up");
+        CHECK(rig.noteAt(1, 4)->offset == NoteOffset{3});
+        CHECK(rig.noteAt(2, 5)->offset == NoteOffset{});
+        CHECK(rig.noteAt(4, 9)->offset == NoteOffset{3});
+    }
+    SUBCASE("Delete leaves the gap alone")
+    {
+        rig.clickButton("Delete notes");
+        CHECK_FALSE(rig.noteAt(1, 4));
+        CHECK(rig.noteAt(2, 5));
+        CHECK_FALSE(rig.noteAt(4, 9));
+        rig.workspace.undo();
+        CHECK(rig.noteAt(1, 4));
+        CHECK(rig.noteAt(4, 9));
+    }
+    SUBCASE("Select all with the cursor on an empty slot")
+    {
+        rig.workspace.tapSlot({0, 3});
+        rig.workspace.selectAll();
+        deliverMessages();
+        REQUIRE(find(rig.page, "Offset").isShowing());
+        rig.clickButton("Offset");
+        rig.clickButton("Offset up");
+        CHECK(rig.noteAt(2, 5)->offset == NoteOffset{3});
+    }
+}
+
+TEST_CASE("disjoint edits and Select all share Offset when the cursor is empty")
+{
+    Rig rig;
+    rig.put(0, 0, noteWith(60));
+    auto& w = rig.app.workspace;
+    w.tapSlot({0, 3});
+    rig.app.toggles.set(Toggle::velocityChangesSelection, true);
+    w.selectAll();
+    w.setOffset(NoteOffset{3}, nullptr);
+    CHECK(rig.noteAt(0, 0)->offset == NoteOffset{3});
+}
+
 TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
 {
     const DoubleClickTime distinctClicks{0};
