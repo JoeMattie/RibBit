@@ -1,9 +1,10 @@
 #include "synth/instruments/Factory.h"
-#include "synth/voices/Voice.h"
+#include "synth/voices/TrackVoices.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <utility>
 #include <vector>
@@ -19,12 +20,13 @@ TEST_CASE("Factory Lead offers 113 different playable sounds")
     std::vector<std::vector<float>> notes;
     for (const auto& preset : leads) {
         CAPTURE(preset.sound.name);
-        Voice voice;
-        voice.prepare(48000);
-        const InstrumentSound sound{preset.sound};
-        voice.start({.pitch = Pitch{69}}, sound, 1);
+        constexpr double framesPerStep = 48000.0 / 8;
+        TrackVoices track;
+        track.prepare(48000, 0);
+        const std::array sounds{InstrumentSound{preset.sound}};
+        track.start({Note{.pitch = Pitch{69}}, framesPerStep, 0}, sounds);
         std::vector<float> left(12000), right(12000);
-        voice.addTo({left, right});
+        track.addTo({left, right}, sounds, framesPerStep);
         REQUIRE(std::ranges::all_of(left, [](float sample) { return std::isfinite(sample); }));
         const auto peak = loudestSample(left);
         REQUIRE(peak > 0.001f);

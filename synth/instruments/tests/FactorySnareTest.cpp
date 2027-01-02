@@ -35,7 +35,7 @@ TEST_CASE("Factory Snare offers 34 distinct drum hits")
         voice.prepare(44100);
         const InstrumentSound patch(sound);
         voice.start({.pitch = Pitch{60}, .instrument = InstrumentNumber{1}, .velocity = Velocity{127}}, patch, 42);
-        std::vector<float> left(44100), right(44100);
+        std::vector<float> left(2 * 44100), right(2 * 44100);
         voice.addTo({left, right});
         CHECK(std::ranges::all_of(left, [](float sample) { return std::isfinite(sample); }));
         CHECK(loudestSample(left) > 0.01f);
