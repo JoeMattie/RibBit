@@ -31,3 +31,4 @@ cp "$out/build/engine.wasm" "$out/dist/"
 for file in "$src"/index.html "$src"/*.js "$src"/*.css; do
     if [ -f "$file" ]; then cp "$file" "$out/dist/"; fi
 done
+cp "$src/manifest.webmanifest" "$src"/../app/browser/site/ribbit-*.png "$out/dist/"
