@@ -307,8 +307,9 @@ void SongDesk::start()
         if (file == juce::File{})
             return finish();
         readTemplate(file, [this, initial](Song song) {
-            // The window is already usable. An edit or an explicit Open takes precedence.
-            if (editor.snapshot() == initial && !waitingToOpen && !songA.keeper->hasUnsavedChanges()) {
+            // The window is already usable. A take can have keys waiting for a chord before the first edit.
+            if (editor.snapshot() == initial && !waitingToOpen && !songA.keeper->hasUnsavedChanges() &&
+                !workspace.isRecording() && !workspace.hasOpenTake()) {
                 isPuttingSong = true;
                 const auto opened = workspace.openSong(std::move(song), 0);
                 isPuttingSong = false;
