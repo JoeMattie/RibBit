@@ -1,6 +1,7 @@
 #include "../HiddenWindow.h"
 #include "../TimeGoesBy.h"
 #include "OtherSongRig.h"
+#include "RealRig.h"
 #include "files/NewProject.h"
 #include "files/Paths.h"
 #include "files/SharedSettings.h"
@@ -152,6 +153,48 @@ Song customTemplateSong(const std::string& name, const std::string& author, int 
 }
 
 } // namespace
+
+TEST_CASE("The default template follows the song after a successful file change")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto song = folders.songs.getChildFile("Groove.rib");
+    writeSongFile(song, customTemplateSong("Groove", "Bo", 148));
+    test::RealRig rig{folders};
+    REQUIRE(rig.waitUntil([&] { return rig.desk.canChangeSongs(); }));
+    rig.desk.setDefaultTemplate(song);
+
+    SUBCASE("rename")
+    {
+        rig.open(song);
+        rig.desk.rename("Beat");
+        const auto renamed = folders.songs.getChildFile("Beat.rib");
+        REQUIRE(rig.waitUntil([&] { return rig.desk.file() == renamed; }));
+        CHECK(rig.desk.defaultTemplate() == renamed);
+    }
+    SUBCASE("move")
+    {
+        const auto folder = folders.songs.getChildFile("Drafts");
+        REQUIRE(folder.createDirectory().wasOk());
+        bool moved = false;
+        rig.desk.moveSongs({song}, folder, [&](const SeveralFilesEnd& end) { moved = end.isWhole(); });
+        REQUIRE(rig.waitUntil([&] { return moved; }));
+        CHECK(rig.desk.defaultTemplate() == folder.getChildFile("Groove.rib"));
+    }
+    SUBCASE("delete")
+    {
+        rig.recycleBin = [](const juce::File& file) { return file.deleteFile(); };
+        rig.desk.deleteSong(song);
+        rig.answer("Delete");
+        REQUIRE(rig.waitUntil([&] { return rig.desk.canChangeSongs() && !song.exists(); }));
+        CHECK(rig.desk.defaultTemplate() == folders.songs.getChildFile("_template.rib"));
+        return;
+    }
+
+    rig.desk.newSong();
+    REQUIRE(rig.waitUntil([&] { return rig.desk.canChangeSongs(); }));
+    CHECK(rig.tempo() == Tempo{148});
+}
 
 TEST_CASE("Set Default in Songs persists the template for New and app startup, and selecting _template restores it")
 {
