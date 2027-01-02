@@ -26,12 +26,8 @@ private:
     double lastMove = 0;
 };
 
-// The playhead as a thin white line over all tracks. It is at the left edge of a step when the notes of that
-// step are heard, and takes as long as the step to cross it. While nothing plays, it waits at the start of the step
-// where the playhead is.
-//
-// When the song that plays is not the one in view, it crosses the steps of the one in view as that song plays them.
-//
+// A thin white line over all tracks marks the entry edge of the heard step.
+// When the other song plays, its step is marked on the song in view.
 // It lies on top of the grid and draws nothing else. So when it moves, only two narrow strips are drawn again.
 class PlayheadLine final : public juce::Component, private Workspace::Listener, private Toggles::Listener {
 public:

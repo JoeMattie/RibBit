@@ -75,15 +75,19 @@ std::optional<float> PlayheadLine::placeNow() const
     return slots.getX() + static_cast<float>(stepsNow() / stepCount) * slots.getWidth();
 }
 
-// From the left edge of the pattern. While it waits, it lies on the edge where its step begins.
+// Count from the left edge of the pattern.
 double PlayheadLine::stepsNow() const
 {
+#if !defined(__EMSCRIPTEN__)
+    return lineOfEntry(workspace.playhead().step, workspace.direction());
+#else
     if (workspace.isHeardInBackground())
         return motion.stepsInBackground(heard.heardInBackground(), workspace.direction());
     const auto& now = heard.heard();
     const auto isMoving = workspace.isPlayHeard() && now.state == PlayState::playing;
     return isMoving ? motion.stepsFromStart(now, workspace.direction())
                     : lineOfEntry(workspace.playhead().step, workspace.direction());
+#endif
 }
 
 juce::Rectangle<int> PlayheadLine::coveredArea() const

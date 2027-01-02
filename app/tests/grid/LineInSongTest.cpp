@@ -8,6 +8,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <vector>
 
 using namespace iconsequence;
@@ -77,8 +78,7 @@ public:
         }
     }
 
-    // The line glides over this place, which is on screen, from one step to another.
-    void checkGlide(int place, double from, double to)
+    void checkSteps(int place, double from, double to)
     {
         for (double step = from; step < to; step += 0.5) {
             CAPTURE(place);
@@ -86,7 +86,7 @@ public:
             CHECK(workspace.shownPlace() == place);
             const auto line = lineStep();
             REQUIRE(line);
-            CHECK(*line == doctest::Approx(step).epsilon(0.001));
+            CHECK(*line == std::floor(step));
             hear(0.5);
         }
     }
@@ -183,13 +183,13 @@ void forEverySong(const std::function<void(PlayingSong&, int stepsOfDelay)>& che
 }
 } // namespace
 
-TEST_CASE("the line glides to the end of a pattern and goes on at the start of the next one")
+TEST_CASE("the line reaches the end of a pattern and goes on at the start of the next one")
 {
     forEverySong([](PlayingSong& t, int) {
         t.play();
-        t.checkGlide(0, 0.25, patternSteps);
-        t.checkGlide(1, 0.25, patternSteps);
-        t.checkGlide(2, 0.25, patternSteps);
+        t.checkSteps(0, 0.25, patternSteps);
+        t.checkSteps(1, 0.25, patternSteps);
+        t.checkSteps(2, 0.25, patternSteps);
     });
 }
 
@@ -200,13 +200,13 @@ TEST_CASE("after a tap in the song strip, the line waits out of sight and then g
             CAPTURE(loops);
             t.workspace.setLooping(loops);
             t.play();
-            t.checkGlide(0, 0.25, 1);
+            t.checkSteps(0, 0.25, 1);
             t.workspace.goToPlace(2);
             const auto jump = 2 + stepsOfDelay; // The step that the engine works on ends first.
             t.checkHidden(jump - 1.25);
-            t.checkGlide(2, jump + 0.25, patternSteps);
+            t.checkSteps(2, jump + 0.25, patternSteps);
             if (loops)
-                t.checkGlide(2, 0.25, 3);
+                t.checkSteps(2, 0.25, 3);
         });
 }
 
@@ -216,25 +216,25 @@ TEST_CASE("a tap back to the place that was just left puts the line where that i
         t.play();
         t.workspace.goToPlace(1);
         t.checkHidden(1 + stepsOfDelay);
-        t.checkGlide(1, 1.25 + stepsOfDelay, 2 + stepsOfDelay);
+        t.checkSteps(1, 1.25 + stepsOfDelay, 2 + stepsOfDelay);
         t.workspace.goToPlace(0);
         t.checkHidden(1 + stepsOfDelay);
-        t.checkGlide(0, 3.25 + 2 * stepsOfDelay, patternSteps);
+        t.checkSteps(0, 3.25 + 2 * stepsOfDelay, patternSteps);
     });
 }
 
-TEST_CASE("the line glides on when the place that plays is moved, and when that is undone")
+TEST_CASE("the line follows playback when the place that plays is moved, and when that is undone")
 {
     forEverySong([](PlayingSong& t, int) {
         t.play();
-        t.checkGlide(0, 0.25, 1);
+        t.checkSteps(0, 0.25, 1);
         REQUIRE(t.workspace.change(moveInOrder(0, 1)));
-        t.checkGlide(1, 1.25, 4);
+        t.checkSteps(1, 1.25, 4);
         t.workspace.undo();
-        t.checkGlide(0, 4.25, 5);
+        t.checkSteps(0, 4.25, 5);
         t.workspace.redo();
-        t.checkGlide(1, 5.25, patternSteps);
-        t.checkGlide(2, 0.25, 3);
+        t.checkSteps(1, 5.25, patternSteps);
+        t.checkSteps(2, 0.25, 3);
     });
 }
 
@@ -242,11 +242,11 @@ TEST_CASE("when the place that plays is deleted, the line is out of sight until 
 {
     forEverySong([](PlayingSong& t, int) {
         t.play();
-        t.checkGlide(0, 0.25, 1);
+        t.checkSteps(0, 0.25, 1);
         REQUIRE(t.workspace.change(removeFromOrder(0)));
         t.checkHidden(patternSteps - 1.25);
-        t.checkGlide(0, 0.25, patternSteps);
-        t.checkGlide(1, 0.25, 3);
+        t.checkSteps(0, 0.25, patternSteps);
+        t.checkSteps(1, 0.25, 3);
     });
 }
 
@@ -254,12 +254,12 @@ TEST_CASE("when a delete is undone while the place still plays, the line is wher
 {
     forEverySong([](PlayingSong& t, int) {
         t.play();
-        t.checkGlide(0, 0.25, 1);
+        t.checkSteps(0, 0.25, 1);
         REQUIRE(t.workspace.change(removeFromOrder(0)));
         t.checkHidden(4);
         t.workspace.undo();
-        t.checkGlide(0, 5.25, patternSteps);
-        t.checkGlide(1, 0.25, 3);
+        t.checkSteps(0, 5.25, patternSteps);
+        t.checkSteps(1, 0.25, 3);
     });
 }
 
@@ -270,14 +270,14 @@ TEST_CASE("the line goes round a group in a loop, also after a move inside it")
         t.workspace.setLooping(true);
         t.play();
         for (int round = 0; round < 2; ++round) {
-            t.checkGlide(0, 0.25, patternSteps);
-            t.checkGlide(1, 0.25, patternSteps);
+            t.checkSteps(0, 0.25, patternSteps);
+            t.checkSteps(1, 0.25, patternSteps);
         }
-        t.checkGlide(0, 0.25, 3);
+        t.checkSteps(0, 0.25, 3);
         REQUIRE(t.workspace.change(moveInOrder(0, 1)));
-        t.checkGlide(1, 3.25, patternSteps);
-        t.checkGlide(0, 0.25, patternSteps);
-        t.checkGlide(1, 0.25, 3);
+        t.checkSteps(1, 3.25, patternSteps);
+        t.checkSteps(0, 0.25, patternSteps);
+        t.checkSteps(1, 0.25, 3);
     });
 }
 
@@ -286,22 +286,22 @@ TEST_CASE("the line crosses the song in view as the one in the background plays,
     forEverySong([](PlayingSong& t, int) {
         t.openOther(3);
         t.play();
-        t.checkGlide(0, 0.25, 2);
+        t.checkSteps(0, 0.25, 2);
         t.change();
-        t.checkGlide(0, 2.25, patternSteps);
-        t.checkGlide(0, 0.25, patternSteps);
-        t.checkGlide(0, 0.25, 3);
+        t.checkSteps(0, 2.25, patternSteps);
+        t.checkSteps(0, 0.25, patternSteps);
+        t.checkSteps(0, 0.25, 3);
         t.change();
-        t.checkGlide(2, 3.25, patternSteps);
+        t.checkSteps(2, 3.25, patternSteps);
     });
 }
 
-TEST_CASE("the line glides on without a break when the song in view takes over, and then at its tempo")
+TEST_CASE("the line follows the tempo of the song in view when it takes over")
 {
     forEverySong([](PlayingSong& t, int stepsOfDelay) {
         t.openOther(patternSteps);
         t.play();
-        t.checkGlide(0, 0.25, 1);
+        t.checkSteps(0, 0.25, 1);
         t.change();
         t.workspace.togglePlay();
         const double takeover = 2 + stepsOfDelay; // The step that the engine works on ends first.
@@ -310,7 +310,7 @@ TEST_CASE("the line glides on without a break when the song in view takes over, 
             const auto line = t.lineStep();
             REQUIRE(line);
             const double expected = steps < takeover ? steps : takeover + (steps - takeover) / 2;
-            CHECK(*line == doctest::Approx(expected).epsilon(0.001));
+            CHECK(*line == std::ceil(expected) - 1); // The new step starts in the next audio block.
             t.hear(0.25);
         }
     });
