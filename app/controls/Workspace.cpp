@@ -2344,8 +2344,8 @@ void Workspace::setArpPitch(std::size_t which, std::optional<int> semitones, Hel
     if (!chosenArpNote())
         return;
     const auto rect = slotsOfNoteSliders();
-    // A take owns the undo group, so Escape needs the individual chords from before the drag.
-    if (take && slider && isHeld(slider) && arpBeforeDrag.empty()) {
+    // The undo group can also contain a recording or a sound control released before Escape.
+    if (slider && isHeld(slider) && arpBeforeDrag.empty()) {
         for (int track = rect.track; track < rect.track + rect.tracks; ++track)
             for (int step = rect.step; step < rect.step + rect.steps; ++step) {
                 const SlotPosition at{track, step};
@@ -3061,7 +3061,7 @@ void Workspace::undoWhatSliderDid(HeldSlider slider)
 
 void Workspace::takeBackSlider(HeldSlider slider)
 {
-    if (take && isHeld(slider) && !arpBeforeDrag.empty()) {
+    if (isHeld(slider) && !arpBeforeDrag.empty()) {
         // Do not overwrite a note recorded in the meantime.
         std::erase_if(arpBeforeDrag, [&](const NewSlot& before) {
             const auto* now = std::get_if<Note>(&shownSlot(before.position));
@@ -3071,10 +3071,10 @@ void Workspace::takeBackSlider(HeldSlider slider)
             expected.arp = now->arp;
             return expected != *now;
         });
-        auto restored = std::move(arpBeforeDrag);
+        // Restore the pitches before closing the group so only the other edits reach Undo.
+        if (!arpBeforeDrag.empty())
+            edit(setSlots(shownPlace(), std::move(arpBeforeDrag)));
         letGoOfSlider(slider);
-        if (!restored.empty())
-            edit(setSlots(shownPlace(), std::move(restored)));
         return;
     }
     undoWhatSliderDid(slider);
