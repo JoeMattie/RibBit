@@ -1977,7 +1977,10 @@ void MixerPanel::revealControl(std::size_t target)
             selectBand(row.buttons);
         }
     }
-    const auto name = ofEffect(place, control);
+    auto name = ofEffect(place, control);
+    if (const auto* flanger = cards[place]->flanger();
+        flanger && (name.setting == "speed_hz" || name.setting == "speed_steps"))
+        name.setting = flanger->sync ? "speed_steps" : "speed_hz";
     for (const auto& [box, connected] : boxes)
         if (connected == name && box->isShowing())
             return box->grabKeyboardFocus();
