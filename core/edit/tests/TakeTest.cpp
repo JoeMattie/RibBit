@@ -786,3 +786,13 @@ TEST_CASE("a note stores the key without glide")
     note.glide = false;
     CHECK(slotAt(loop.editor.song(), loop.editor.song().order.at(0), {0, 0}) == Slot{note});
 }
+
+TEST_CASE("Rec Snap can schedule a note two visits ahead")
+{
+    Looping loop{{"........"}};
+    loop.reach(3);
+    REQUIRE(loop.press('a', 5));
+    loop.release(4);
+    loop.reach(6);
+    CHECK(loop.pattern() == Rows{"....a-.."});
+}
