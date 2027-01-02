@@ -1154,6 +1154,21 @@ TEST_CASE("Instrument Edit and FX Shelf light only for the visible panel with or
     }
 }
 
+TEST_CASE("Tab stays on the Mixer board beside Instrument Edit")
+{
+    RowsPage rig;
+    rig.clickButton("Mixer");
+    auto* mixer = rig.all<LargePanel>().front();
+    rig.clickButton("Instrument Edit");
+    REQUIRE(rig.all<LargePanel>().size() == 2);
+    auto& fader = find<juce::Slider>(rig.page, "Track 1 volume");
+    fader.grabKeyboardFocus();
+    REQUIRE(fader.hasKeyboardFocus(false));
+    rig.type(juce::KeyPress::tabKey);
+    CHECK_FALSE(fader.hasKeyboardFocus(false));
+    CHECK(mixer->hasKeyboardFocus(true));
+}
+
 TEST_CASE("Mixer keeps the instrument editor until a rack opens its shelf")
 {
     RowsPage rig;

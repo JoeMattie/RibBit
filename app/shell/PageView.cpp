@@ -1012,8 +1012,11 @@ private:
         if (lastInput.isHeldEscape(key))
             return true;
         auto& inFront = partInFront();
-        if (key.isKeyCode(juce::KeyPress::tabKey))
+        if (key.isKeyCode(juce::KeyPress::tabKey)) {
+            if (&inFront == other.get() && mixer != nullptr && mixer->hasKeyboardFocus(true))
+                return tabInto(*mixer, key.getModifiers().isShiftDown());
             return tabInto(inFront, key.getModifiers().isShiftDown());
+        }
         // The focus can be nowhere or on the page, and Escape has to work all the same.
         if (isPageInReach())
             return inFront.keyPressed(key);
