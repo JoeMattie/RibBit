@@ -9,6 +9,15 @@ using test::FoldersRig;
 using test::soundCalled;
 using test::valueOf;
 
+TEST_CASE("the list waits for the first read before offering Custom 1 as an empty folder")
+{
+    test::SoundsRig rig;
+    REQUIRE_FALSE(rig.own->save({soundCalled("Air")}).ok());
+    CHECK(rig.own->folders().empty());
+    rig.settle();
+    CHECK(rig.own->folders() == std::vector<std::string>{""});
+}
+
 TEST_CASE("a new folder is in the list at once, and still there after a restart when it is empty")
 {
     FoldersRig rig;
