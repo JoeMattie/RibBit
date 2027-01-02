@@ -13,6 +13,7 @@
 #include "../files/DiskWithOthers.h"
 #include "app.h"
 #include "core/edit/AutomationCommands.h"
+#include "core/edit/SongCommands.h"
 #include "export/mp3/Mp3Export.h"
 #include "files/Paths.h"
 #include "files/SongTemplate.h"
@@ -20,6 +21,7 @@
 #include "mcp/McpDomains.h"
 #include "mcp/McpServer.h"
 #include "songfile/format/SongText.h"
+#include "synth/engine/SongAutomation.h"
 #include "synth/instruments/ControlTable.h"
 
 #include <doctest/doctest.h>
@@ -1165,4 +1167,48 @@ TEST_CASE("Piano plays the instrument selected in Instrument Edit with or withou
     keys.touch(0, Pitch{60});
     CHECK(rig.process(2048) > 0.0001f);
     keys.lift(0);
+}
+
+TEST_CASE("Automation graph keeps the outgoing Glide when a break in another row skips a point")
+{
+    test::PageWithButtons rig;
+    REQUIRE(rig.workspace.change(addColumn(1)));
+    auto& server = rig.model.mcp();
+    REQUIRE(server.startOnPort(0));
+    int request = 0;
+    const auto call = [&](const char* tool, const char* args) {
+        CAPTURE(tool);
+        const auto result = callTool(server.boundPort(), ++request, tool, args);
+        REQUIRE(result["error"].isVoid());
+        REQUIRE_FALSE(static_cast<bool>(result["result"]["isError"]));
+        rig.deliverChanges();
+    };
+    call("set_slot_marker", R"({"patternId":1,"track":0,"step":16,"kind":"break"})");
+    call("place_automation_note", R"({"place":0,"track":1,"step":8,"targets":{"track.1.volume":20}})");
+    call("place_automation_note", R"({"place":1,"track":1,"step":8,"glide":true,"targets":{"track.1.volume":80}})");
+    call("set_view", R"({"view":"automation"})");
+    rig.clickButton("Automation graph");
+    auto& graph = test::find<AutomationGraph>(rig.page, "Automation curves");
+    REQUIRE(graph.curves().size() == 1);
+    const auto& before = graph.curves().front().path;
+    REQUIRE_FALSE(before.empty());
+    const auto atBreak = before.back().y;
+    REQUIRE(atBreak > before.front().y);
+
+    call("place_automation_note", R"({"place":0,"track":1,"step":24,"targets":{"track.1.volume":90}})");
+    REQUIRE(graph.curves().size() == 1);
+    const auto& curve = graph.curves().front();
+    REQUIRE(curve.points.size() == 2);
+    CHECK(curve.points.back().slot.step == 24);
+    CHECK(std::ranges::find(curve.path, juce::Point<float>{16, atBreak}) != curve.path.end());
+    CHECK(curve.path.back().y == curve.points.back().fraction);
+
+    call("play", R"({"fromStart":true})");
+    rig.runSteps(16);
+    const auto volume = automated::numberOf(*ControlName::from("track.1.volume")).value();
+    const auto heard = rig.app.engine.heardValues().at(volume);
+    REQUIRE(heard);
+    CHECK(*heard == doctest::Approx(50).epsilon(0.002));
+    call("stop", "{}");
+    server.stop();
 }

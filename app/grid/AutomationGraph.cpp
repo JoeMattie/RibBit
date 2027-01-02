@@ -46,6 +46,9 @@ using Curve = AutomationGraph::Curve;
 void makePath(Curve& curve, const Song& song, int place, std::span<const Slide> slides)
 {
     auto& path = curve.path;
+    const auto outgoing = std::ranges::find_if(slides, [&](const Slide& s) {
+        return s.control == curve.target && s.toNote.place > place && s.fromNote && s.fromNote->place == place;
+    });
     for (const auto& point : curve.points) {
         const auto step = point.slot.step;
         const auto slide = std::ranges::find_if(slides, [&](const Slide& s) {
@@ -62,18 +65,15 @@ void makePath(Curve& curve, const Song& song, int place, std::span<const Slide> 
             path.emplace_back(static_cast<float>(step), path.back().y);
         }
         path.emplace_back(static_cast<float>(step), point.fraction);
-    }
-    const auto last = curve.points.back().slot;
-    const auto outgoing = std::ranges::find_if(slides, [&](const Slide& s) {
-        return s.control == curve.target && s.toNote.place > place && s.fromNote &&
-               s.fromNote->place == place && s.fromNote->slot == last;
-    });
-    if (outgoing != slides.end()) {
-        const auto start = outgoing->begins - stepStartTick(last.step, song.shuffle);
+
+        // A break can leave editable points after the last one playback reaches.
+        if (outgoing == slides.end() || outgoing->fromNote->slot != point.slot)
+            continue;
+        const auto start = outgoing->begins - stepStartTick(step, song.shuffle);
         const int end = playedStepCount(song, song.order.at(static_cast<size_t>(place)));
-        for (int step = last.step + 1; step <= end; ++step) {
-            const auto tick = static_cast<double>(start + stepStartTick(step, song.shuffle));
-            path.emplace_back(static_cast<float>(step), fractionOf(curve.target, outgoing->valueAt(tick)));
+        for (int i = step + 1; i <= end; ++i) {
+            const auto tick = static_cast<double>(start + stepStartTick(i, song.shuffle));
+            path.emplace_back(static_cast<float>(i), fractionOf(curve.target, outgoing->valueAt(tick)));
         }
     }
     if (path.back().x < stepCount)
