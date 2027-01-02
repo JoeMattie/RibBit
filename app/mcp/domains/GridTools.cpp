@@ -559,14 +559,18 @@ Status applyNoteEdits(const Song& song, Tracks& tracks, const std::vector<NoteEd
         if (const auto status = applySingleNoteEdit(song, track, op, defaultInstrument); !status)
             return status;
     }
-    for (const auto& op : ops) {
-        auto& track = tracks.at(static_cast<std::size_t>(op.track));
-        if (op.kind == NoteEditOp::Kind::setNote)
-            resolveNoteOffsets(track, op.step, NoteEdit::placement);
-        else if (op.offset)
-            resolveNoteOffsets(track, op.step, NoteEdit::offset);
-    }
     return Done{};
+}
+
+template <typename Resolve>
+void resolveEditedOffsets(const std::vector<NoteEditOp>& ops, Resolve resolve)
+{
+    for (const auto& op : ops) {
+        if (op.kind == NoteEditOp::Kind::setNote)
+            resolve(op, NoteEdit::placement);
+        else if (op.offset)
+            resolve(op, NoteEdit::offset);
+    }
 }
 
 Command makeNoteEditsCommand(std::string label, const NoteTarget& target, std::vector<NoteEditOp> ops,
@@ -579,7 +583,12 @@ Command makeNoteEditsCommand(std::string label, const NoteTarget& target, std::v
                     Pattern* pattern = song.findPattern(id);
                     if (pattern == nullptr)
                         return refused("That pattern is no longer in the song.");
-                    return applyNoteEdits(song, pattern->slots, ops, defaultInstrument);
+                    if (const auto status = applyNoteEdits(song, pattern->slots, ops, defaultInstrument); !status)
+                        return status;
+                    resolveEditedOffsets(ops, [&](const NoteEditOp& op, NoteEdit edit) {
+                        resolveNoteOffsets(pattern->slots.at(static_cast<std::size_t>(op.track)), op.step, edit);
+                    });
+                    return Done{};
                 }};
     }
 
@@ -591,7 +600,12 @@ Command makeNoteEditsCommand(std::string label, const NoteTarget& target, std::v
                 SlotGrid after = before;
                 if (const auto status = applyNoteEdits(song, after.slots, ops, defaultInstrument); !status)
                     return status;
-                return writeColumnChanges(song, place, before, after);
+                if (const auto status = writeColumnChanges(song, place, before, after); !status)
+                    return status;
+                resolveEditedOffsets(ops, [&](const NoteEditOp& op, NoteEdit edit) {
+                    resolveNoteOffsets(song, place, {op.track, op.step}, edit);
+                });
+                return Done{};
             }};
 }
 

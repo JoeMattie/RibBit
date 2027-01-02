@@ -54,6 +54,7 @@ enum class NoteEdit { placement, offset };
 
 /// Check the final track after the entire edit. Only placement can block the preceding note.
 void resolveNoteOffsets(TrackSlots& track, int step, NoteEdit edit);
+void resolveNoteOffsets(Song& song, int place, SlotPosition position, NoteEdit edit);
 
 /// Writes one slot, replacing all that was there. A note is refused when the song does not have its instrument.
 Command setSlot(int place, SlotPosition position, Slot slot);
