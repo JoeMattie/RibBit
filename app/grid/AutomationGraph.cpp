@@ -170,6 +170,8 @@ void AutomationGraph::selectionChanged()
 {
     if (row != rowOf(context.workspace.cursor().track))
         refresh();
+    else
+        repaint();
 }
 
 void AutomationGraph::refresh()
@@ -252,7 +254,8 @@ void AutomationGraph::mouseDown(const juce::MouseEvent& event)
         }
     if (!drag)
         return;
-    context.workspace.setDragging(true);
+    context.workspace.select(SlotRect::single(drag->source));
+    context.workspace.setDragging(true, this);
     context.workspace.hold(this);
 }
 
@@ -282,6 +285,7 @@ void AutomationGraph::mouseDrag(const juce::MouseEvent& event)
         drag->step = step;
     else
         drag->step = drag->source.step;
+    workspace.select(SlotRect::single({drag->source.track, drag->step}));
     refresh();
 }
 
@@ -297,10 +301,12 @@ void AutomationGraph::finishDrag(bool cancel)
         return;
     if (cancel)
         selected = drag->previousTarget;
+    const auto source = drag->source;
     drag.reset();
-    if (cancel)
+    if (cancel) {
         context.workspace.takeBackSlider(this);
-    else
+        context.workspace.select(SlotRect::single(source));
+    } else
         context.workspace.letGoOfSlider(this);
     context.workspace.setDragging(false);
 }
@@ -374,6 +380,18 @@ void AutomationGraph::paint(juce::Graphics& g)
             for (const auto& point : curve.points)
                 g.fillEllipse(juce::Rectangle<float>(diameter, diameter).withCentre(
                     position(static_cast<float>(point.slot.step), point.fraction)));
+        }
+    }
+    for (const auto& curve : lines) {
+        for (const auto& point : curve.points) {
+            if (!context.workspace.selection().contains(point.slot))
+                continue;
+            const auto at = position(static_cast<float>(point.slot.step), point.fraction);
+            const auto ring = juce::Rectangle<float>(16, 16).withCentre(at);
+            g.setColour(juce::Colours::black);
+            g.drawEllipse(ring, 4.0f);
+            g.setColour(juce::Colours::white);
+            g.drawEllipse(ring, 2.0f);
         }
     }
     if (context.workspace.isPlayheadShown()) {

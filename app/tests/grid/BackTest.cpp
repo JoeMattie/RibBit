@@ -195,6 +195,54 @@ TEST_CASE("only the slots that change on the back are drawn again, and all of th
     CHECK(grid::changedAreas(places, before, after).getBounds().contains(places.allSlots().getSmallestIntegerContainer()));
 }
 
+TEST_CASE("automation graph and grid share the selected slot across controls")
+{
+    BackGrid t;
+    auto& workspace = t.context.workspace;
+    REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), filled,
+        {.changes = {{"track.6.volume", 20.0}, {"master.volume", 90.0}}})));
+    constexpr SlotPosition beside{6, filled.step};
+    workspace.select(SlotRect::single(beside));
+    t.settle();
+    AutomationGraph graph(t.context, t.grid);
+    graph.setSize(t.grid.getWidth(), 300);
+    const auto legend = graph.selectedTarget();
+    const auto checkRings = [&](bool expected) {
+        const auto image = graph.createComponentSnapshot(graph.getLocalBounds());
+        for (const float fraction : {0.2f, 0.9f}) {
+            const auto centre = graph.position(filled.step, fraction).roundToInt();
+            const auto white = [&](int dx) {
+                const auto pixel = image.getPixelAt(centre.x + dx, centre.y);
+                return std::min({pixel.getRed(), pixel.getGreen(), pixel.getBlue()}) > 200;
+            };
+            CHECK((white(7) || white(8)) == expected);
+        }
+    };
+    checkRings(false);
+    t.tap(filled);
+    checkRings(true);
+    t.type(juce::KeyPress(juce::KeyPress::rightKey));
+    checkRings(false);
+
+    test::Finger pointer(graph);
+    pointer.press(graph.position(filled.step, 0.9f));
+    pointer.release();
+    CHECK(workspace.selection() == SlotRect::single(filled));
+    CHECK(workspace.cursor() == filled);
+    REQUIRE(workspace.noteOnControls());
+    CHECK(workspace.noteOnControls()->slot == filled);
+    CHECK(graph.selectedTarget() == legend);
+    checkRings(true);
+
+    workspace.showSide(PatternSide::notes);
+    t.tap(beside);
+    pointer.press(graph.position(filled.step, 0.2f));
+    pointer.release();
+    CHECK(workspace.side() == PatternSide::notes);
+    CHECK(workspace.cursor() == filled);
+    CHECK(t.slots() == t.front);
+}
+
 TEST_CASE("dragging an automation point updates both views before release and Undo restores the whole gesture")
 {
     BackGrid t;
@@ -219,6 +267,8 @@ TEST_CASE("dragging an automation point updates both views before release and Un
     pointer.dragTo(graph.position(10, 0.5f));
     pointer.dragTo(graph.position(12.2f, 0.4f));
     t.settle();
+    CHECK(workspace.cursor() == empty);
+    CHECK(workspace.selection() == SlotRect::single(empty));
     const auto moved = t.back();
     CHECK(moved.size() == before.size());
     CHECK(moved.at({5, 10}) == before.at({5, 10}));
@@ -236,6 +286,7 @@ TEST_CASE("dragging an automation point updates both views before release and Un
         REQUIRE(component.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
         pointer.release();
         CHECK(t.back() == before);
+        CHECK(workspace.cursor() == filled);
         CHECK_FALSE(t.context.editor.canRedo());
     }
     SUBCASE("release groups the value and step changes")

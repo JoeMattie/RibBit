@@ -1078,6 +1078,9 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
     call("undo", "{}");
     CHECK(rig.workspace.shownAutomation().at({1, 5}).changes == ControlChanges{{"master.volume", 35.0}});
     call("undo", "{}");
+    rig.clickAt(graph, graph.position(1, 0.2f));
+    CHECK(rig.workspace.cursor() == SlotPosition{1, 1});
+    CHECK(graph.selectedTarget() == curves[1].target);
     for (int width : {1280, 960}) {
         rig.page.setSize(width, width * 5 / 8);
         rig.window.setSize(rig.page.getWidth(), rig.page.getHeight());
