@@ -481,6 +481,7 @@ TEST_CASE("what else is changed between two strokes stays, whether the drawing i
     for (const bool isSaved : {true, false}) {
         CAPTURE(isSaved);
         DrawingRig rig;
+        const auto original = rig.app.editor.song();
         rig.drawNew();
         rig.draw();
         rig.instrument.set(controlInfo(Control::width), 20);
@@ -492,8 +493,14 @@ TEST_CASE("what else is changed between two strokes stays, whether the drawing i
         CHECK(rig.valueOf("width") == 20);
         CHECK(rig.sound().controls.at("waveform") == (isSaved ? drawn : saw));
         CHECK((rig.drawnWave() != nullptr) == isSaved);
-        if (isSaved)
+        if (isSaved) {
             CHECK(rig.middleOfDrawing() == -10'000);
+            rig.app.workspace.undo();
+            CHECK(rig.drawnWave() == nullptr);
+            CHECK(rig.valueOf("width") == 20);
+        }
+        rig.app.workspace.undo();
+        CHECK(rig.app.editor.song() == original);
     }
 }
 
