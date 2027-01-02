@@ -71,6 +71,7 @@ export function listen(canvas, api, redraw, onGesture) {
             if (event.isTrusted) onGesture(event);
             active = point;
             forward(0, event, active);
+            if ((event.ctrlKey || event.metaKey) && api.modifiedRotatePress()) event.preventDefault();
         } else if (event.type === 'pointerup') {
             if (active) forward(2, event, point ?? active);
         } else if (active) {
@@ -78,6 +79,10 @@ export function listen(canvas, api, redraw, onGesture) {
         } else if (point && event.pointerType === 'mouse') {
             forward(3, event, point);
         }
+    }
+
+    function contextmenu(event) {
+        if (active && event.ctrlKey && api.modifiedRotatePress()) event.preventDefault();
     }
 
     function wheel(event) {
@@ -126,7 +131,7 @@ export function listen(canvas, api, redraw, onGesture) {
 
     const handlers = {
         pointerdown: input, pointermove: input, pointerleave: input, pointerup: input,
-        pointercancel: input, lostpointercapture: input, wheel, keydown: key, keyup: key, focus, blur
+        pointercancel: input, lostpointercapture: input, contextmenu, wheel, keydown: key, keyup: key, focus, blur
     };
     for (const [type, fn] of Object.entries(handlers)) canvas.addEventListener(type, fn);
     window.addEventListener('blur', blur);
