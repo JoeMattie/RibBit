@@ -77,6 +77,7 @@ std::optional<double> DucksByNotes::shareOfRound(const PumperDuck& duck) const
 void DucksByNotes::startAfresh()
 {
     waitingCount = comingCount = comingTaken = 0;
+    hadTheirs = 0;
     since.reset();
 }
 
