@@ -10,6 +10,15 @@ public:
 
     explicit CellSelection(Box box = {0, 0, 1, 1}) : anchor(box.getPosition()), active(box), boxes(box) {}
 
+    CellSelection translated(int columns, int rows) const
+    {
+        auto result = *this;
+        result.anchor += Cell{columns, rows};
+        result.active.translate(columns, rows);
+        result.boxes.offsetAll(columns, rows);
+        return result;
+    }
+
     bool contains(int column, int row) const { return boxes.containsPoint(column, row); }
     const auto& rectangles() const { return boxes; }
     Box bounds() const { return boxes.getBounds(); }

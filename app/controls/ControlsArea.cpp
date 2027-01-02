@@ -192,7 +192,7 @@ void ControlsArea::refresh()
     automation.setEnabled(!workspace.isHalfDone());
     const bool selected = workspace.isNoteSelected();
     velocity.setEnabled(canEdit && (footer.empty() || selected));
-    const auto note = workspace.noteAtCursor();
+    const auto note = workspace.noteForOffset();
     const auto& choices = NoteOffset::choices;
     const auto parts = note ? note->offset.parts() : 0;
     offset.show(static_cast<int>(std::ranges::find(choices, parts) - choices.begin()));

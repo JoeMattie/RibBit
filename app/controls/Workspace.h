@@ -266,6 +266,7 @@ public:
 
     // Cursor and selection. The cursor always lies inside the selection.
     SlotPosition cursor() const { return cursorPosition; }
+    SlotRect editSlots() const;
     const CellSelection& selectedCells() const { return cells; }
     void selectCells(const CellSelection&);
     const SlotRect& selection() const { return selectedSlots; }
@@ -434,6 +435,7 @@ public:
     void enterStop();
     void enterBreak();
     std::optional<Note> noteAtCursor() const;
+    std::optional<Note> noteForOffset() const;
     /// For the next note, and what the slider shows: the velocity of the note at the cursor, as soon as another one is
     /// there. On any other slot it stays as it is. It also does while somebody types or records notes, because it is
     /// what that person has chosen for the next ones: when Auto step goes on to an old note, and while cursorFollows().
@@ -454,7 +456,7 @@ public:
     void setArpPitch(std::size_t which, std::optional<int> semitones, HeldSlider = nullptr);
     /// Ends the hold of the slider. Every note that it has changed is as it was before, without an undo step.
     void takeBackSlider(HeldSlider);
-    /// Whether the note at the cursor glides, or the automation note on the back. Empty when there is none.
+    /// Glide follows the cursor note, or the first selected note when the cursor is empty.
     std::optional<bool> glideAtCursor() const;
     void setGlideAtCursor(bool);
     /// The current instrument, which new notes get. In Instrument Track Lock Mode, it is that of the cursor's track. A
@@ -760,7 +762,6 @@ private:
     void selectWritten(const SlotRect&);
     void moveCursorOn(const SlotRect& written);
     void moveCursorBy(int steps);
-    void shiftSelection(SlotDistance);
     struct Erasure {
         LiveEngine::Clock::time_point when;
         std::shared_ptr<const Song> song; // As the erasure left it, so that any other change shows.
@@ -826,6 +827,7 @@ private:
     SlotPosition besideSelection(SlotDistance direction) const;
     Gaps pasteGaps() const;
     bool pasteAt(SlotPosition topLeft, const SideBlock&);
+    std::optional<Note> firstSelectedNote() const;
     SlotRect slotsOfNoteSliders() const;
     void undoWhatSliderDid(HeldSlider);
     /// A note at the cursor, and where that is.

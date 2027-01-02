@@ -1017,6 +1017,19 @@ void Workspace::select(const SlotRect& rect)
     showVelocityOfNoteAtCursor();
 }
 
+SlotRect Workspace::editSlots() const
+{
+    if (!cells.hasGaps())
+        return selectedSlots;
+    const auto box = cells.bounds();
+    SlotRect area{box.getY(), box.getX(), box.getHeight(), box.getWidth()};
+    for (int track = 0; track < area.tracks; ++track)
+        for (int step = 0; step < area.steps; ++step)
+            if (!cells.contains(area.step + step, area.track + track))
+                area.holes.set(indexInBlock(track, step));
+    return area;
+}
+
 void Workspace::selectCells(const CellSelection& selection)
 {
     const auto box = selection.activeBox();
@@ -1712,7 +1725,7 @@ void Workspace::setDragging(bool isDragging, HeldSlider graph)
 
 bool Workspace::canClone() const
 {
-    return !cursorFollows() && holdsNoteOrStop(copyFrom(selectedSlots));
+    return !cursorFollows() && holdsNoteOrStop(copyFrom(editSlots()));
 }
 
 void Workspace::pressClone()
@@ -1809,13 +1822,15 @@ bool Workspace::forgetHalfDone()
 void Workspace::dropSelection(SlotDistance wanted, DragAction action)
 {
     holdTogether();
-    const SlotDistance distance = limitToGrid(selectedSlots, wanted);
+    const auto source = editSlots();
+    const SlotDistance distance = limitToGrid(source, wanted);
     if (distance == SlotDistance{})
         return;
     const WholeAction whole{*this};
     const auto command = action == DragAction::move ? commands().move : commands().copy;
-    if (change(command(shownPlace(), selectedSlots, distance)))
-        shiftSelection(distance);
+    const auto landed = cells.translated(distance.steps, distance.tracks);
+    if (change(command(shownPlace(), source, distance)))
+        selectCells(landed);
 }
 
 namespace {
@@ -2325,15 +2340,35 @@ void Workspace::setVelocity(Velocity velocity, HeldSlider slider)
     tellModeChanged();
 }
 
+std::optional<Note> Workspace::noteForOffset() const
+{
+    if (showsBack())
+        return std::nullopt;
+    if (const auto note = noteAtCursor(); note || !toggles.isOn(Toggle::velocityChangesSelection))
+        return note;
+    return firstSelectedNote();
+}
+
+std::optional<Note> Workspace::firstSelectedNote() const
+{
+    const auto area = editSlots();
+    for (int track = area.track; track < area.track + area.tracks; ++track)
+        for (int step = area.step; step < area.step + area.steps; ++step)
+            if (area.contains({track, step}))
+                if (auto note = noteAt({track, step}))
+                    return note;
+    return std::nullopt;
+}
+
 void Workspace::setOffset(NoteOffset offset, HeldSlider slider)
 {
-    if (!showsBack() && !cursorFollows() && noteAtCursor())
+    if (!cursorFollows() && noteForOffset())
         change(iconsequence::setOffset(shownPlace(), slotsOfNoteSliders(), offset), slider);
 }
 
 SlotRect Workspace::slotsOfNoteSliders() const
 {
-    return toggles.isOn(Toggle::velocityChangesSelection) ? selectedSlots : SlotRect::single(cursorPosition);
+    return toggles.isOn(Toggle::velocityChangesSelection) ? editSlots() : SlotRect::single(cursorPosition);
 }
 
 std::optional<Note> Workspace::chosenArpNote() const
@@ -2362,17 +2397,25 @@ void Workspace::setArpPitch(std::size_t which, std::optional<int> semitones, Hel
 
 std::optional<bool> Workspace::glideAtCursor() const
 {
-    const SideSlot contents = shownContents(cursorPosition);
-    if (const auto* note = std::get_if<Note>(&contents))
-        return note->glide;
-    if (const auto* note = std::get_if<AutomationNote>(&contents))
-        return note->glide;
+    if (showsBack()) {
+        const auto back = shownAutomation();
+        if (const auto atCursor = back.find(cursorPosition); atCursor != back.end())
+            return atCursor->second.glide;
+        for (const auto& [slot, note] : back)
+            if (cells.contains(slot.step, slot.track))
+                return note.glide;
+    } else {
+        if (const auto note = noteAtCursor())
+            return note->glide;
+        if (const auto note = firstSelectedNote())
+            return note->glide;
+    }
     return std::nullopt;
 }
 
 void Workspace::setGlideAtCursor(bool shouldGlide)
 {
-    change(commands().setGlide(shownPlace(), SlotRect::single(cursorPosition), shouldGlide));
+    change(commands().setGlide(shownPlace(), editSlots(), shouldGlide));
 }
 
 InstrumentNumber Workspace::instrumentForEditing() const
@@ -2491,7 +2534,7 @@ void Workspace::releasePreset(Press press)
 
 bool Workspace::isAnythingSelected() const
 {
-    return !isEmpty(copyFrom(selectedSlots));
+    return !isEmpty(copyFrom(editSlots()));
 }
 
 int Workspace::selectedNotes() const
@@ -2499,7 +2542,7 @@ int Workspace::selectedNotes() const
     if (showsBack())
         return 0;
     return static_cast<int>(
-        std::ranges::count_if(copySlots(shownSlots(), selectedSlots).slots,
+        std::ranges::count_if(copySlots(shownSlots(), editSlots()).slots,
                               [](const Slot& slot) { return std::holds_alternative<Note>(slot); }));
 }
 
@@ -2507,7 +2550,7 @@ void Workspace::clear()
 {
     holdTogether();
     const auto before = editor.snapshot();
-    if (change(commands().clear(shownPlace(), selectedSlots)) && editor.snapshot() != before)
+    if (change(commands().clear(shownPlace(), editSlots())) && editor.snapshot() != before)
         tellErased();
 }
 
@@ -2531,15 +2574,16 @@ float Workspace::redness() const
 void Workspace::cut()
 {
     copy();
-    change(commands().cut(shownPlace(), selectedSlots));
+    change(commands().cut(shownPlace(), editSlots()));
 }
 
 void Workspace::copy()
 {
     followedInHistory.reset();
     holdTogether();
+    const auto area = editSlots();
     clipboards.at(static_cast<std::size_t>(sideInView)) =
-        Copied{copyFrom(selectedSlots), SlotPosition{selectedSlots.track, selectedSlots.step}};
+        Copied{copyFrom(area), SlotPosition{area.track, area.step}};
     tellModeChanged();
 }
 
@@ -2776,7 +2820,7 @@ bool Workspace::pasteAt(SlotPosition topLeft, const SideBlock& block)
 void Workspace::transpose(int semitones)
 {
     if (!showsBack())
-        change(transposeSlots(shownPlace(), selectedSlots, semitones));
+        change(transposeSlots(shownPlace(), editSlots(), semitones));
 }
 
 void Workspace::rotate(int steps)
@@ -2787,7 +2831,7 @@ void Workspace::rotate(int steps)
 void Workspace::setInstrumentOfNotes()
 {
     if (!showsBack())
-        change(iconsequence::setInstrumentOfNotes(shownPlace(), selectedSlots, currentInstrument));
+        change(iconsequence::setInstrumentOfNotes(shownPlace(), editSlots(), currentInstrument));
 }
 
 void Workspace::undo()
@@ -3298,12 +3342,6 @@ void Workspace::moveCursorBy(int steps)
 {
     const SlotPosition next = stepCursor(cursorPosition, steps);
     placeCursor(next, SlotRect::single(next));
-}
-
-void Workspace::shiftSelection(SlotDistance distance)
-{
-    const auto next = shifted(selectedSlots, distance);
-    placeCursor({next.track, next.step}, next);
 }
 
 Workspace::WholeAction::~WholeAction()
