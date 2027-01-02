@@ -254,6 +254,19 @@ public:
 
     Status makeFolder(const std::string& name) { return makeSoundFolder<Content>(disk, pathOf(placeForNew(), name)); }
 
+    std::pair<Status, NewOnDisk> makeOrReadFolder(const std::string& name)
+    {
+        const auto place = placeForNew();
+        const auto folder = pathOf(place, name);
+        const auto made = makeSoundFolder<Content>(disk, folder);
+        NewOnDisk found;
+        if (!made)
+            return {made, {}};
+        if (auto read = readOwnSounds<Content>(disk, folder, rules))
+            addNew(std::move(read).value().sounds, place, name, found);
+        return {made, std::move(found)};
+    }
+
     // Goes into the file of this sound and of no other. Without one, it gets a new file and a name that is free.
     Saved save(OwnPreset preset)
     {
@@ -1163,10 +1176,11 @@ Status OwnPresetsOnDiskOf<Content>::makeFolder(const std::string& name, const st
         return Done{};
     }
     changeFiles(
-        0, [this, name] { return files->makeFolder(name); },
-        [this, name, oldName](const Status& made) {
+        0, [this, name] { return files->makeOrReadFolder(name); },
+        [this, name, oldName](const auto& result) {
+            const auto& [made, found] = result;
             if (made)
-                return;
+                return addToList(found);
             const auto takeOut = [this, name] {
                 list.removeFolderIfEmpty(name);
                 changes.sendChangeMessage();
