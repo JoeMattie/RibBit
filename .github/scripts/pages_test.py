@@ -34,6 +34,8 @@ class PagesTest(unittest.TestCase):
             for wasm in (root / 'grid.wasm', classic / 'engine.wasm'):
                 wasm.write_bytes(b'\0asm\1\0\0\0')
             (root / 'index.html').write_text(
+                '<canvas id="screen"></canvas><a href="#links">More</a>'
+                '<footer id="links"><a href="#screen">Back</a></footer>'
                 '<a href="./classic/">Earlier</a><script src="./main.js"></script>'
                 '<a href="./NOTICE.txt"><a href="./LICENSE.txt"><a href="./THIRD-PARTY-NOTICES.txt">')
             (root / 'main.js').write_text(
@@ -90,6 +92,15 @@ class PagesTest(unittest.TestCase):
                         check_site(root, 'desktop-site', expected=digest)
                     file.write_bytes(data)
             for name, old, new in [
+                ('index.html', '#links', '#missing'),
+                ('index.html', '#links', './missing.html#links'),
+                ('index.html', '#links', '../index.html#links'),
+                ('index.html', '#links', 'https://example.org/#links'),
+                ('index.html', '<canvas', '<img src="#screen"><canvas'),
+                ('classic/index.html', '<input', '<a href="#screen">Back</a><input'),
+                ('classic/index.html', './styles.css', '#links'),
+                ('classic/index.html', './ui.js', './missing.js#links'),
+                ('classic/projects.js', 'projects.js', "fetch('#links')"),
                 ('index.html', './manifest.webmanifest', './ribbit-192.png'),
                 ('classic/index.html', './manifest.webmanifest', './ribbit-192.png'),
                 ('index.html', './classic/', './main.js'),
