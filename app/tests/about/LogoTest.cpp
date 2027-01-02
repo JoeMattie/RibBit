@@ -393,7 +393,7 @@ TEST_CASE("Song and the song switch sit between the title and the logo")
     }
 }
 
-TEST_CASE("the line about the sound does not paint over the edges of Song and Save")
+TEST_CASE("the line about the sound does not paint over the edges of Song and Options")
 {
     for (const auto pixelsPerPoint : {1.0f, 1.25f, 1.5f, 2.0f, 3.0f})
         for (const juce::Point size : {juce::Point{960, 600}, {1000, 625}, {1111, 700}, {1280, 800}, {1920, 1200}}) {
@@ -410,19 +410,21 @@ TEST_CASE("the line about the sound does not paint over the edges of Song and Sa
             REQUIRE(line->isVisible());
             const auto with = page.pictureOf(*corner, pixelsPerPoint);
 
-            int buttons = 0;
+            juce::StringArray buttons;
             for (const auto* part : corner->getChildren()) {
-                if (dynamic_cast<const juce::Button*>(part) == nullptr)
+                const auto* button = dynamic_cast<const juce::Button*>(part);
+                if (button == nullptr || !button->isVisible())
                     continue;
-                ++buttons;
-                CAPTURE(part->getTitle().toStdString());
+                buttons.add(button->getButtonText());
+                CAPTURE(button->getButtonText().toStdString());
                 // Also the pixels that it covers only in part, because those are its edge.
                 const auto place = page.view.getLocalArea(part, part->getLocalBounds().toFloat()) * pixelsPerPoint;
                 const auto pixels = place.reduced(0.01f).getSmallestIntegerContainer() -
                                     page.pixelsOf(*corner, pixelsPerPoint).getPosition();
                 CHECK(difference(without.getClippedImage(pixels), with.getClippedImage(pixels)).isEmpty());
             }
-            CHECK(buttons == 2);
+            buttons.sort(false);
+            CHECK(buttons == juce::StringArray{"Options", "Song"});
         }
 }
 
