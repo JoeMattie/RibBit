@@ -266,6 +266,35 @@ TEST_CASE("whoever arms an automation note during a drawing gets the earlier wav
     }
 }
 
+TEST_CASE("Undo of a new automation note keeps Width but no cancelled strokes")
+{
+    DrawingRig rig;
+    auto& workspace = rig.app.workspace;
+    const auto original = rig.app.editor.song();
+    rig.drawNew();
+    rig.draw();
+    rig.put("width", 20.0);
+    rig.draw(false);
+    workspace.setWriting(false);
+    workspace.showSide(PatternSide::automation);
+    workspace.putAutomationNote({0, 4});
+    workspace.setArmed(true);
+    rig.settle();
+    REQUIRE_FALSE(rig.isDrawing());
+    const auto withNote = rig.app.editor.song();
+    workspace.undo();
+    rig.settle();
+    CHECK(rig.drawnWave() == nullptr);
+    CHECK(rig.sound().controls.at("width") == ControlValue(20.0));
+    const auto withWidth = rig.app.editor.song();
+    workspace.undo();
+    CHECK(rig.app.editor.song() == original);
+    workspace.redo();
+    CHECK(rig.app.editor.song() == withWidth);
+    workspace.redo();
+    CHECK(rig.app.editor.song() == withNote);
+}
+
 TEST_CASE("Undo and Redo of a new automation note leave the cancelled wave drawing gone")
 {
     DrawingRig rig;
