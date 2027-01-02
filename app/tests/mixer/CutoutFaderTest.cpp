@@ -66,6 +66,18 @@ juce::Button& buttonNamed(juce::Component& parent, const juce::String& text)
 
 } // namespace
 
+TEST_CASE("the Mute button contains the bottom edge of its glass")
+{
+    MixerRig rig;
+    auto& board = static_cast<mixer::MixerBoard&>(rig.board());
+    const auto plate = board.strips()[0]->plateVerticalInParent();
+    const mixer::RaisedDeck::FlankGeometry flank{.plateTop = plate.getStart(), .plateH = plate.getLength()};
+    const auto bottom = flank.bandBounds(mixer::RaisedDeck::muteV0Rel, mixer::RaisedDeck::muteV1Rel).getBottom();
+    const auto& mute = rig.button(1, "mute");
+    CHECK(mute.getBottom() + board.strips()[0]->getY() >= bottom);
+    CHECK(mute.getBottom() == rig.button(1, "solo").getY());
+}
+
 TEST_CASE("raised chassis plates align flush to group/strip borders and Master active outline")
 {
     AppLook look;
