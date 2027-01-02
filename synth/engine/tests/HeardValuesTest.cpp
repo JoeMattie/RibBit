@@ -6,7 +6,9 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <atomic>
+#include <cmath>
 #include <set>
 #include <string>
 #include <thread>
@@ -302,4 +304,30 @@ TEST_CASE("each of two songs has its own values, and a Play that waits for the o
     CHECK(rig.heard("instrument.1.cutoff") == 4000.0f);
     rig.engine.changeSongs();
     CHECK(rig.heard("instrument.1.cutoff") == 400.0f);
+}
+
+TEST_CASE("Write silences the ringing song through the next step and lets playback resume on release")
+{
+    Song song = ringingSong();
+    for (int step : {1, 2})
+        song.patterns[0].automation[{0, step}] = changing({{"master.volume", 90.0}});
+    HeardRig rig(song);
+    const auto peak = [&] {
+        std::array<float, 480> left{}, right{};
+        const auto before = allocationsOnThisThread();
+        rig.engine.process(left.data(), right.data(), 480);
+        CHECK(allocationsOnThisThread() == before);
+        return std::ranges::max(left, {}, [](float value) { return std::abs(value); });
+    };
+    rig.run(0.2);
+    REQUIRE(std::abs(peak()) > 0.001f);
+    REQUIRE(rig.engine.hearWrite(named("master.volume"), 0.0, true));
+    REQUIRE(rig.engine.hearWrite(named("instrument.1.cutoff"), 750.0, true));
+    rig.run(0.5);
+    CHECK(rig.heard("instrument.1.cutoff") == 750.0f);
+    for (int block = 0; block < 6; ++block)
+        CHECK(peak() == 0);
+    rig.engine.endWrite();
+    rig.run(1);
+    CHECK(std::abs(peak()) > 0.001f);
 }

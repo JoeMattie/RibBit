@@ -112,6 +112,7 @@ using PlayerCommand = std::variant<PlayFromStep,
     SetHalfSpeed,
     SetDirection,
     KeepByHand,
+    WriteControl,
     SetFreeze>;
 
 /// Plays a song into memory: sequencer, synth and mixer together. The live engine and the exporters
@@ -132,6 +133,7 @@ public:
     explicit SongPlayer(double sampleRate, PlayOptions options = {}, Limiting limiting = Limiting::byMixer);
 
     /// See HeardSettings. Call it while nothing is rendered.
+    void setGesture(std::uint64_t gesture) { heard.setGesture(gesture); }
     void showHeardOn(HeardValues* screen) { heard.showOn(screen); }
 
     /// Allocates what the effects of the groups and of Master in this song need. Without it, a delay or a reverb there
@@ -284,6 +286,7 @@ private:
     void carryOut(const SetMetronome& command, const Song& song);
     void carryOut(const SetHalfSpeed& command, const Song& song);
     void carryOut(const SetDirection& command, const Song& song);
+    void carryOut(const WriteControl& command, const Song&) { heard.record(command); }
     void carryOut(const KeepByHand& command, const Song& song);
     void carryOut(const SetFreeze& command, const Song& song);
     void letSequencerAct(const Song& song);

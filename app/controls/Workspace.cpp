@@ -889,6 +889,8 @@ bool Workspace::moveControl(const ControlName& control, const ControlValue& valu
             };
         }
         const bool written = change(write, slider);
+        if (written && playing && !engine.hearWrite(control.inRow(rowOf(slot.track)), value, slider && isHeld(slider)))
+            sayEngineIsBehind();
         if (written && sweeping && isHeld(slider))
             sweepStarts.try_emplace(name, target);
         return written;
@@ -3015,6 +3017,8 @@ void Workspace::hold(HeldSlider slider)
     if (openStep == StepOf::slider)
         collectStepOf(StepOf::nobody);
     sweepStarts.clear();
+    if (heldSlider)
+        engine.endWrite();
     heldSlider = slider;
 }
 

@@ -121,6 +121,8 @@ struct PreparedChange {
     bool slides = false;  ///< The control gets to the value on this step, and is on its way before.
     std::uint8_t track = 0; ///< Where the note stands in its pattern.
 
+    static std::optional<PreparedChange> fromStored(const ControlName&, const ControlValue&);
+
     std::size_t controlIn(int row) const { return control + static_cast<std::size_t>(row) * perRow; }
 };
 

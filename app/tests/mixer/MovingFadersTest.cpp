@@ -645,3 +645,64 @@ TEST_CASE("On that is held stays as it was at the press, and the release switche
     rig.workspace.undo();
     CHECK(rig.app.editor.song() == rig.before);
 }
+
+TEST_CASE("Write hears Hot Toad on the first pass and only the held control wins over playback")
+{
+    for (const bool follow : {true, false}) {
+        CAPTURE(follow);
+        PlayingFilter rig;
+        auto& w = rig.workspace;
+        rig.putNote(2, {{"effect.1.filter.cutoff", 400.0}, {"master.volume", 55.0}});
+        const auto before = rig.app.editor.song();
+        w.showSide(PatternSide::automation);
+        w.tapSlot({0, 9});
+        w.setArmed(true);
+        w.setRecordOn(follow);
+        rig.playTo(0.25);
+        const auto heard = [&](const char* name) {
+            return rig.app.engine.heardValues().at(*automated::numberOf(*ControlName::from(name))).value_or(-1);
+        };
+        FaderMouse hand{rig.box()};
+        hand.press(80);
+        hand.moveTo({-10, 80});
+        rig.playTo(0.5);
+        const auto target = SlotPosition{0, follow ? 0 : 9};
+        REQUIRE(w.shownAutomation().contains(target));
+        const auto cutoff = std::get<double>(w.shownAutomation().at(target).changes.at("effect.1.filter.cutoff"));
+        CHECK(heard("effect.1.filter.cutoff") == cutoff);
+        rig.playTo(3.5);
+        CHECK(heard("effect.1.filter.cutoff") == cutoff);
+        CHECK(heard("master.volume") == 55);
+        hand.release();
+        rig.playTo(6.5);
+        CHECK(heard("effect.1.filter.cutoff") == 4000);
+        CHECK(w.shownAutomation().size() == 3);
+        w.togglePlay();
+        w.undo();
+        CHECK(rig.app.editor.song() == before);
+    }
+}
+
+TEST_CASE("Write hears resonance, wobble and a switch before the next step")
+{
+    PlayingFilter rig;
+    auto& w = rig.workspace;
+    w.showSide(PatternSide::automation);
+    w.setArmed(true);
+    w.setRecordOn(true);
+    rig.playTo(0.25);
+    juce::Component slider;
+    const auto resonance = *ControlName::from("effect.1.filter.resonance");
+    const auto wobble = *ControlName::from("effect.1.filter.wobble");
+    const auto mute = *ControlName::from("track.2.mute");
+    REQUIRE(w.moveControl(resonance, 27.0, &slider));
+    REQUIRE(w.moveControl(wobble, 36.0, &slider));
+    rig.playTo(0.5);
+    const auto& heard = rig.app.engine.heardValues();
+    CHECK(heard.at(*automated::numberOf(resonance)) == 27);
+    CHECK(heard.at(*automated::numberOf(wobble)) == 36);
+    w.letGoOfSlider(&slider);
+    REQUIRE(w.moveControl(mute, std::string{"on"}));
+    rig.playTo(0.75);
+    CHECK(heard.at(*automated::numberOf(mute)) == 1);
+}

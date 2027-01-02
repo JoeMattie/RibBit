@@ -346,6 +346,8 @@ bool SongPlayer::followAutomation(const PlayableSong& song, int frameCount, bool
     }
     const int framesBefore = stepHasBegun ? 0 : framesInStep;
     framesInStep = isPlaying ? framesBefore + frameCount : 0;
+    if (!isPlaying)
+        heard.endWrites();
     if (song.automation().isEmpty() && !heard.hasChanges())
         return false;
     heard.follow(song);
@@ -353,6 +355,7 @@ bool SongPlayer::followAutomation(const PlayableSong& song, int frameCount, bool
         heard.beginStep(song, sequencer);
     if (isPlaying && framesBefore % framesPerSlide == 0)
         heard.slide(song, sequencer, sequencer.ticksInColumn(song.song(), frameCount));
+    heard.hearWrites(song);
     return true;
 }
 

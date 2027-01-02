@@ -65,6 +65,7 @@ HeardSettings::HeardSettings()
     , comingMix(1)
 {
     sounds.reserve(InstrumentNumber::highest);
+    writes.reserve(automated::count);
 }
 
 void HeardSettings::follow(const PlayableSong& song)
@@ -122,6 +123,35 @@ void HeardSettings::exchangeEffects(int one, int other)
     };
     for (int track = 0; track < trackCount; ++track)
         exchange(send(track, one), send(track, other));
+}
+
+void HeardSettings::setGesture(std::uint64_t gesture)
+{
+    if (std::exchange(currentGesture, gesture) != gesture)
+        writes.clear();
+}
+
+void HeardSettings::record(const WriteControl& writeNow)
+{
+    const auto found = std::ranges::find_if(writes, [&](const auto& previous) {
+        return previous.movement.control == writeNow.movement.control;
+    });
+    if (found == writes.end())
+        writes.push_back(writeNow);
+    else
+        *found = writeNow;
+}
+
+void HeardSettings::hearWrites(const PlayableSong& song)
+{
+    for (const auto& writeNow : writes) {
+        const auto& movement = writeNow.movement;
+        const auto& now = changes[movement.control];
+        if (!now.holds || now.value.now != movement.value)
+            change(movement.control, {movement.value}, song);
+    }
+    // A release can arrive in the same block as the last movement. Hear that movement once.
+    std::erase_if(writes, [this](const auto& item) { return item.gesture != currentGesture; });
 }
 
 void HeardSettings::keepByHand(std::size_t control)
@@ -405,6 +435,11 @@ void HeardSettings::changeOnStep(const PlayableSong& song, const Sequencer& sequ
 const HeardSettings::Mix& HeardSettings::mixOfNextStep(const PlayableSong& song, const Sequencer& sequencer)
 {
     MixWithSwitches& next = comingMix.front();
+    const auto withWrites = [&]() -> const Mix& {
+        for (const auto& item : writes)
+            next.write(item.movement.control, {item.movement.value});
+        return next.mix;
+    };
     next = heardMix.front();
     const auto after = sequencer.stepAfter(song.song());
     if (!after)
@@ -414,7 +449,7 @@ const HeardSettings::Mix& HeardSettings::mixOfNextStep(const PlayableSong& song,
         startComingMixAnew(song, after->position);
     } else if (sequencer.direction() == PlayDirection::backwards) {
         takeComingMixBack(song, patterns, after->position);
-        return next.mix;
+        return withWrites();
     }
     const std::optional<int> place = after->position.place;
     for (int step = after->startsAnew ? 0 : after->position.step; step <= after->position.step; ++step)
@@ -428,7 +463,7 @@ const HeardSettings::Mix& HeardSettings::mixOfNextStep(const PlayableSong& song,
                 }
     if (after->startsAnew)
         slideComingMix(song, after->position, sequencer.direction());
-    return next.mix;
+    return withWrites();
 }
 
 /// With what the song has changed up to this column.

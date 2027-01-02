@@ -182,6 +182,9 @@ public:
     /// goes back to that value, until the next automation note. setSong() notices any other value by itself.
     bool keepByHand(const ControlName& control);
 
+    bool hearWrite(const ControlName&, const ControlValue&, bool held);
+    void endWrite() { ++inView->gesture; }
+
     /// A person holds what sounds in a reverb or stutter, or lets it go. It is not in the song, so no export has it. It lasts until
     /// the next automation note about it, and at the longest until Stop, the end of the song or a new Play.
     /// heardValues() says whether it is on. `place` is as in Racks.h.
@@ -416,6 +419,7 @@ private:
 
         StepTimes stepTimes;
         Inbox inbox;
+        std::atomic<std::uint64_t> gesture{1}; // Release must get through even when the command queue is full.
         HeardValues heard;
 
         std::atomic<std::uint64_t> packedPlayhead;
