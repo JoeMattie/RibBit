@@ -105,6 +105,19 @@ TEST_CASE("Gain in the acoustic amp evens out loud and quiet notes, and at 0% it
     CHECK(distanceAt(100) > 9);
 }
 
+TEST_CASE("the acoustic amp releases a loud note smoothly across 200 ms of silence")
+{
+    const auto quietLevel = [](int gap) {
+        Sound sound = tone(Wave::sine, 4, 480, 0);
+        sound.resize(sound.size() + static_cast<std::size_t>(gap));
+        const Sound quiet = tone(Wave::sine, 4, 480, -40);
+        sound.insert(sound.end(), quiet.begin(), quiet.end());
+        const Sound after = afterwards(sound, amp(Model::acoustic, 100));
+        return loudnessOf(std::span(after).last(quiet.size()));
+    };
+    CHECK(std::abs(quietLevel(9840) - quietLevel(9360)) < 1.0);
+}
+
 TEST_CASE("the acoustic amp leaves a sound where it is between the two sides")
 {
     const Sound sound = tone(Wave::saw, 2, 480, -6);
