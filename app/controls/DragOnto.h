@@ -45,7 +45,7 @@ private:
     void begin();
     void follow();
     bool isInView() const;
-    int mostToScroll() const;
+    int mostToScroll(const juce::Viewport&, juce::Point<int>, int edge) const;
     void endPress();
 
     juce::Viewport& source;

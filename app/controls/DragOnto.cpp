@@ -6,6 +6,7 @@ namespace iconsequence {
 namespace {
 constexpr int firstPixels = 10; // Less than this is a click, also at the border of a folder.
 constexpr int edgeThatScrolls = 40;
+constexpr int sourceEdge = 8; // Leave the middle of the last row still for a swap.
 constexpr int fastestScroll = 14; // Pixels for each of these steps.
 constexpr int stepsPerSecond = 60;
 constexpr int leastStepsForAllInView = 30; // So that nobody misses a folder in a low view.
@@ -127,16 +128,16 @@ bool MouseCarry::isInView() const
 }
 
 // Pixels for one step, or 0.
-int MouseCarry::mostToScroll() const
+int MouseCarry::mostToScroll(const juce::Viewport& view, juce::Point<int> point, int edge) const
 {
-    const auto height = targets.getHeight();
-    const auto isUp = pointer.y < edgeThatScrolls;
-    const auto isNearEdge = isUp || pointer.y >= height - edgeThatScrolls;
-    const auto isBeside = pointer.x < 0 || pointer.x >= targets.getWidth();
+    const auto height = view.getHeight();
+    const auto isUp = point.y < edge;
+    const auto isNearEdge = isUp || point.y >= height - edge;
+    const auto isBeside = point.x < 0 || point.x >= view.getWidth();
     if (!isNearEdge || isBeside)
         return 0;
     const auto most = juce::jlimit(1, fastestScroll, height / leastStepsForAllInView);
-    const auto area = isInView() ? areaAt(pointer) : std::nullopt;
+    const auto area = &view == &targets && isInView() ? areaAt(pointer) : std::nullopt;
     if (!area)
         return most;
     const auto cutOff = isUp ? -area->getY() : area->getBottom() - height;
@@ -149,10 +150,15 @@ void MouseCarry::timerCallback()
         stop();
         return escape.released();
     }
-    const auto most = mostToScroll();
+    const auto local = source.getLocalPoint(&targets, pointer);
+    const bool overSource = alsoDropOnSource && local.x >= 0 && local.x < source.getMaximumVisibleWidth();
+    auto& view = overSource ? source : targets;
+    const auto point = overSource ? local : pointer;
+    const auto edge = overSource ? sourceEdge : edgeThatScrolls;
+    const auto most = mostToScroll(view, point, edge);
     stepsNearEdge = most > 0 ? stepsNearEdge + 1 : 0;
     if (stepsNearEdge > stepsBeforeScroll)
-        targets.autoScroll(pointer.x, pointer.y, edgeThatScrolls, most);
+        view.autoScroll(point.x, point.y, edge, most);
     follow(); // The wheel and a list that is read again move the entries as well.
 }
 
