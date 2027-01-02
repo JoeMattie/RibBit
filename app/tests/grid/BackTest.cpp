@@ -212,7 +212,8 @@ TEST_CASE("automation graph and grid share the selected slot across controls")
         for (const float fraction : {0.2f, 0.9f}) {
             const auto centre = graph.position(filled.step, fraction).roundToInt();
             const auto white = [&](int dx) {
-                return image.getPixelAt(centre.x + dx, centre.y).getPerceivedBrightness() > 0.85f;
+                const auto pixel = image.getPixelAt(centre.x + dx, centre.y);
+                return std::min({pixel.getRed(), pixel.getGreen(), pixel.getBlue()}) > 200;
             };
             CHECK((white(7) || white(8)) == expected);
         }
