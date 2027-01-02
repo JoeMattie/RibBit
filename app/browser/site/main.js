@@ -58,6 +58,8 @@ async function start() {
             paint();
         }, 5);
     };
+    document.addEventListener('fullscreenchange', redraw);
+    document.addEventListener('webkitfullscreenchange', redraw);
     const stop = schedule(api, redraw);
     const detachMidi = listenMidi(api, redraw);
     const detach = listen(canvas, api, redraw, () => startAudio(api).catch(fail));
@@ -70,6 +72,8 @@ async function start() {
         saveSettings(api);
         if (event.persisted) return;
         clearTimeout(pendingPaint);
+        document.removeEventListener('fullscreenchange', redraw);
+        document.removeEventListener('webkitfullscreenchange', redraw);
         stop();
         detachMidi();
         detach();

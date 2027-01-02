@@ -69,6 +69,9 @@ private:
     SongDesk& desk;
     std::unique_ptr<SongTitle> title;
     ButtonWithKey song{"Song"};
+#if defined(__EMSCRIPTEN__)
+    std::unique_ptr<juce::Button> fullscreen;
+#endif
     ButtonWithKey cancel{"Cancel"};
     SongSwitch songs;
     bool canChangeSongs = true; // As the switch shows it.

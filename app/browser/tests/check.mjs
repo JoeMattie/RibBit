@@ -60,6 +60,7 @@ async function run(spec, evidence) {
   };
   try {
     await new Promise((resolve,reject)=>{ws.onopen=resolve; ws.onerror=reject});
+    await call('Page.bringToFront'); // Fullscreen requires the active tab in headless Chrome.
     row.chrome = (await call('Browser.getVersion')).product;
     for (const domain of ['Page','Runtime','Network','WebAudio']) await call(domain+'.enable');
     await call('Network.setCacheDisabled',{cacheDisabled:true});
@@ -121,6 +122,25 @@ async function run(spec, evidence) {
       await mouse('mousePressed',x,y);
       await mouse('mouseReleased',x,y);
     };
+    const fullscreen = () => evaluate('!!document.fullscreenElement');
+    // Compare the outer and inner ends of the top left corner, independent of the hover fill.
+    const expanding = () => evaluate(`(() => {
+      const ctx = document.querySelector('canvas').getContext('2d');
+      const ink = (x,y) => ctx.getImageData(Math.floor(x*${scale}),Math.floor(y*${scale}),1,1).data[0];
+      return ink(106,40) > ink(110,44);
+    })()`);
+    assert(await expanding());
+    const enter = async () => {
+      await click(113,47);
+      await until(async () => await fullscreen() && !await expanding(),'fullscreen and collapse icon');
+    };
+    await enter();
+    await picture('fullscreen');
+    await click(113,47);
+    await until(async () => !await fullscreen() && await expanding(),'exit button');
+    await enter();
+    await evaluate('void document.exitFullscreen()');
+    await until(async () => !await fullscreen() && await expanding(),'external fullscreen exit');
     const openOptions = () => click(1062,toolbarY);
     const edited = await until(async () => {
       const step = await firstStep();
