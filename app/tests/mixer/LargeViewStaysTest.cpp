@@ -294,6 +294,19 @@ TEST_CASE("RACK leaves the earlier pedal closed after another rack and pedal")
     CHECK(rig.song() == before);
 }
 
+TEST_CASE("removing a pedal opened over sends returns to sends")
+{
+    ViewRig rig{Eq{}};
+    rig.wayBack().onClick();
+    rig.settle();
+    REQUIRE(rig.send(1, 1).isShowing());
+    rig.press("Edit FX 5");
+    REQUIRE(rig.placesInView() == std::vector{besideIt});
+    rig.press("Remove FX 5");
+    CHECK(rig.placesInView() == none);
+    CHECK(rig.send(1, 1).isShowing());
+}
+
 TEST_CASE("the FX SENDS heading and gray area show all sends and their rack")
 {
     ViewRig rig;
