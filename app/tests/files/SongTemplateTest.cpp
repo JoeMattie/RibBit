@@ -409,6 +409,33 @@ TEST_CASE("A stalled startup template can be skipped and never replaces edits")
     CHECK(session.desk.hasUnsavedChanges());
 }
 
+TEST_CASE("The first switch to Y with a template keeps the copied position")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto song = folders.songs.getChildFile("Custom.rib");
+    writeSongFile(song, customTemplateSong("Custom", "Bo", 148));
+    TemplateSession session{folders, disk.folder.getChildFile("test.settings")};
+    session.desk.setDefaultTemplate(song);
+    auto& workspace = session.app.workspace;
+    const SlotPosition from{1, 5};
+    REQUIRE(workspace.change(setSlot(0, from, Note{.pitch = Pitch{67}})));
+    workspace.tapSlot(from);
+    workspace.copy();
+    const auto selection = workspace.selection();
+    session.desk.show(WhichSong::b);
+    REQUIRE(session.waitUntil([&] { return session.desk.songInView() == WhichSong::b; }));
+    REQUIRE(session.app.editor.song().tempo == Tempo{148});
+    CHECK(workspace.cursor() == from);
+    CHECK(workspace.selection() == selection);
+    workspace.paste();
+    const auto& pasted = session.app.editor.song();
+    CHECK_FALSE(std::holds_alternative<Note>(slotAt(pasted, pasted.order.front(), {0, 0})));
+    const auto* note = std::get_if<Note>(&slotAt(pasted, pasted.order.front(), from));
+    REQUIRE(note != nullptr);
+    CHECK(note->pitch == Pitch{67});
+}
+
 TEST_CASE("Switching to Y reads the default template off the message thread")
 {
     const test::TemporaryFolder disk;
