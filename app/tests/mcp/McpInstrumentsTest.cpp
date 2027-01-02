@@ -1,5 +1,5 @@
 // Focused tests for MCP Instruments domain: instrument CRUD/copy/rename/select/delete, 4-oscillator &
-// instrument-level synth parameters, custom drawn waveforms, all 304 factory presets across 7 folders,
+// instrument-level synth parameters, custom drawn waveforms, factory presets,
 // isolated on-disk user presets, Undo/Redo, live UI notifications, and strict invalid-params validation.
 
 #include "../Messages.h"
@@ -591,7 +591,7 @@ TEST_CASE("MCP reads and writes custom drawn waveforms with Undo/Redo and Instru
     server.stop();
 }
 
-TEST_CASE("MCP browses and loads all 304 factory presets across the 7 folders with Undo/Redo")
+TEST_CASE("MCP browses and loads all 424 factory presets across the 7 folders with Undo/Redo")
 {
     test::Rig rig;
     auto& server = rig.model.mcp();
@@ -599,19 +599,19 @@ TEST_CASE("MCP browses and loads all 304 factory presets across the 7 folders wi
     const int port = server.boundPort();
 
     const auto listed = expectOk(callToolJson(port, 1, "list_presets", R"({"source":"factory"})"));
-    CHECK(static_cast<int>(listed["totalCount"]) == 304);
-    CHECK(static_cast<int>(listed["factoryTotal"]) == 304);
+    CHECK(static_cast<int>(listed["totalCount"]) == 424);
+    CHECK(static_cast<int>(listed["factoryTotal"]) == 424);
     REQUIRE(listed["folders"].size() == 7);
-    REQUIRE(listed["presets"].size() == 304);
+    REQUIRE(listed["presets"].size() == 424);
 
     const std::array<std::pair<const char*, int>, 7> expectedFolders{{
         {"Kick", 32},
         {"Snare", 32},
         {"Hat", 32},
         {"Crash", 48},
-        {"Bass", 64},
-        {"Lead", 64},
-        {"Pad", 32},
+        {"Bass", 104},
+        {"Lead", 104},
+        {"Pad", 72},
     }};
 
     for (int i = 0; i < 7; ++i) {
@@ -621,7 +621,7 @@ TEST_CASE("MCP browses and loads all 304 factory presets across the 7 folders wi
 
     // Filter by folder (case-insensitive) and query
     const auto bassOnly = expectOk(callToolJson(port, 2, "list_presets", R"({"source":"factory","folder":"bass"})"));
-    CHECK(static_cast<int>(bassOnly["totalCount"]) == 64);
+    CHECK(static_cast<int>(bassOnly["totalCount"]) == 104);
 
     const auto queryFiltered =
         expectOk(callToolJson(port, 3, "list_presets", R"({"source":"factory","folder":"Kick","query":"Iron Heel"})"));
@@ -661,7 +661,7 @@ TEST_CASE("MCP browses and loads all 304 factory presets across the 7 folders wi
     CHECK(static_cast<int>(rig.app.editor.song().instruments.size()) == beforeCount + 1);
     CHECK(rig.app.editor.song().instruments.back().name == "Bronze Crash");
 
-    // Verify every single one of the 304 factory presets can be loaded cleanly via the registry
+    // Load every factory preset through the registry
     ToolRegistry registry;
     registerAllDomains(registry);
     ToolContext ctx{.editor = rig.app.editor,
@@ -691,7 +691,7 @@ TEST_CASE("MCP browses and loads all 304 factory presets across the 7 folders wi
             ++loadedCount;
         }
     }
-    CHECK(loadedCount == 304);
+    CHECK(loadedCount == 424);
 
     server.stop();
 }

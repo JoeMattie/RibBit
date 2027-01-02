@@ -11,10 +11,10 @@
 
 using namespace iconsequence;
 
-TEST_CASE("Pad offers thirty-two distinct sounds with Velvet Strings first")
+TEST_CASE("Pad offers 72 distinct sounds with Velvet Strings first")
 {
     const auto& pads = factoryPresets(Family::pad);
-    REQUIRE(pads.size() == 32);
+    REQUIRE(pads.size() == 72);
     CHECK(factoryDefault(Family::pad).name == "Velvet Strings");
 
     std::vector<std::vector<float>> previews;

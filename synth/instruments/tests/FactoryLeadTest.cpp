@@ -10,10 +10,10 @@
 
 using namespace iconsequence;
 
-TEST_CASE("Lead offers sixty-four different playable sounds starting with Copper Saw")
+TEST_CASE("Lead offers 104 different playable sounds starting with Copper Saw")
 {
     const auto& leads = factoryPresets(Family::lead);
-    REQUIRE(leads.size() == 64);
+    REQUIRE(leads.size() == 104);
     CHECK(factoryDefault(Family::lead).name == "Copper Saw");
 
     std::vector<std::vector<float>> notes;
