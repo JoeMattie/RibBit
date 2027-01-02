@@ -113,6 +113,19 @@ struct ListRig : SynthRig {
 const auto everyFolder = {"This song", "Defaults", "Custom 1"};
 } // namespace
 
+TEST_CASE("the titles for a screen reader follow the headings of the sound lists")
+{
+    ListRig rig{1};
+    rig.openList();
+    rig.openFolder("Custom 1");
+    const auto lists = viewsIn(*rig.page);
+    REQUIRE(lists.size() == 2);
+    CHECK(lists[0]->getParentComponent()->getTitle() == "FOLDERS");
+    CHECK(lists[1]->getParentComponent()->getTitle() == "Custom 1, 1 SOUND");
+    rig.openFolder("Defaults");
+    CHECK(lists[1]->getParentComponent()->getTitle().startsWith("DEFAULTS, "));
+}
+
 TEST_CASE("the list has This song first, then Defaults, Custom 1 and the other folders by their names")
 {
     ListRig rig{0};

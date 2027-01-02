@@ -13,6 +13,7 @@ ButtonShelf::ButtonShelf()
 void ButtonShelf::setWords(const juce::String& newHeading, const juce::String& newWordsWhenEmpty)
 {
     heading = newHeading;
+    setTitle(heading);
     wordsWhenEmpty = newWordsWhenEmpty;
     repaint();
 }
