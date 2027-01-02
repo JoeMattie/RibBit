@@ -20,11 +20,11 @@ TrackStrip::TrackStrip(int number)
       writeTrack(number)
 {
     writeTrack.setTitle("Write on track " + juce::String(number));
-    writeTrack.setTooltip(writeTrack.getTitle() + " at the current step");
     writeTrack.setToggleable(true);
     writeTrack.setMouseClickGrabsKeyboardFocus(false);
     addAndMakeVisible(writeTrack);
     addSends();
+    silentSign.setInterceptsMouseClicks(false, false);
     addChildComponent(silentSign);
 }
 
@@ -76,6 +76,8 @@ void TrackStrip::show(const TrackSettings& settings, const juce::String& whySile
     setDescription(whySilent);
     silentSign.setTitle(whySilent);
     silentSign.setTooltip(whySilent);
+    writeTrack.setTooltip(writeTrack.getTitle() + " at the current step" +
+                          (whySilent.isEmpty() ? juce::String{} : ". " + whySilent));
     silentSign.setVisible(whySilent.isNotEmpty());
     setDimmed(whySilent.isNotEmpty());
 }

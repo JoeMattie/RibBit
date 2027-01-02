@@ -975,6 +975,17 @@ TEST_CASE("Follow moves both cursors immediately through a loop with or without 
     }
 }
 
+TEST_CASE("the first Note Grid click ends Pattern Select and selects the clicked slot")
+{
+    PageWithButtons rig;
+    rig.clickAt(find<juce::Component>(rig.page, "Song"), {42, 22});
+    rig.clickButton(selectTitle);
+    REQUIRE(rig.workspace.openPatternSelection());
+    rig.clickSlot({4, 9});
+    CHECK_FALSE(rig.workspace.isHalfDone());
+    CHECK(rig.workspace.selection() == SlotRect::single({4, 9}));
+}
+
 TEST_CASE("a screen reader can press Transpose only while the button is in reach")
 {
     PageWithButtons rig;

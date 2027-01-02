@@ -1,6 +1,7 @@
 #include "../HiddenWindow.h"
 #include "../TimeGoesBy.h"
 #include "OtherSongRig.h"
+#include "RealRig.h"
 #include "files/NewProject.h"
 #include "files/Paths.h"
 #include "files/SharedSettings.h"
@@ -152,6 +153,48 @@ Song customTemplateSong(const std::string& name, const std::string& author, int 
 }
 
 } // namespace
+
+TEST_CASE("The default template follows the song after a successful file change")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto song = folders.songs.getChildFile("Groove.rib");
+    writeSongFile(song, customTemplateSong("Groove", "Bo", 148));
+    test::RealRig rig{folders};
+    REQUIRE(rig.waitUntil([&] { return rig.desk.canChangeSongs(); }));
+    rig.desk.setDefaultTemplate(song);
+
+    SUBCASE("rename")
+    {
+        rig.open(song);
+        rig.desk.rename("Beat");
+        const auto renamed = folders.songs.getChildFile("Beat.rib");
+        REQUIRE(rig.waitUntil([&] { return rig.desk.file() == renamed; }));
+        CHECK(rig.desk.defaultTemplate() == renamed);
+    }
+    SUBCASE("move")
+    {
+        const auto folder = folders.songs.getChildFile("Drafts");
+        REQUIRE(folder.createDirectory().wasOk());
+        bool moved = false;
+        rig.desk.moveSongs({song}, folder, [&](const SeveralFilesEnd& end) { moved = end.isWhole(); });
+        REQUIRE(rig.waitUntil([&] { return moved; }));
+        CHECK(rig.desk.defaultTemplate() == folder.getChildFile("Groove.rib"));
+    }
+    SUBCASE("delete")
+    {
+        rig.recycleBin = [](const juce::File& file) { return file.deleteFile(); };
+        rig.desk.deleteSong(song);
+        rig.answer("Delete");
+        REQUIRE(rig.waitUntil([&] { return rig.desk.canChangeSongs() && !song.exists(); }));
+        CHECK(rig.desk.defaultTemplate() == folders.songs.getChildFile("_template.rib"));
+        return;
+    }
+
+    rig.desk.newSong();
+    REQUIRE(rig.waitUntil([&] { return rig.desk.canChangeSongs(); }));
+    CHECK(rig.tempo() == Tempo{148});
+}
 
 TEST_CASE("Set Default in Songs persists the template for New and app startup, and selecting _template restores it")
 {
@@ -310,6 +353,27 @@ TEST_CASE("first run ships _template.rib without overwriting user edits")
         nextRun.settle();
         CHECK(test::contentOf(templateFile) == editedBefore);
     }
+}
+
+TEST_CASE("New from File in Y survives a round trip to X before the first edit")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    writeSongFile(folders.songs.getChildFile("Groove.rib"), customTemplateSong("Groove", "Bo", 148));
+    TemplateSession session{folders, disk.folder.getChildFile("test.settings")};
+    session.desk.show(WhichSong::b);
+    session.openSongWindow();
+    session.selectRowNamed("Groove");
+    session.click(session.button("New from File"));
+    REQUIRE(session.waitUntil([&] { return session.songWindow() == nullptr && !session.desk.isLookingAtDisk(); }));
+    REQUIRE(session.app.editor.song().tempo == Tempo{148});
+
+    session.desk.show(WhichSong::a);
+    REQUIRE(session.desk.songInView() == WhichSong::a);
+    session.desk.show(WhichSong::b);
+    CHECK(session.app.editor.song().tempo == Tempo{148});
+    CHECK(session.desk.file() == juce::File{});
+    CHECK_FALSE(session.desk.hasUnsavedChanges());
 }
 
 TEST_CASE("New from File starts a detached untitled song whose Save never overwrites the source file")

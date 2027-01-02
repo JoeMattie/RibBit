@@ -38,7 +38,10 @@ ControlsView::ControlsView(OpenInstrument& openInstrument, NotePreview& notePrev
     oscillators.onLeave = [this] { letGo(); };
     oscillators.onOpen = [this] { refresh(); };
     oscillators.beforeTakeOut = [this] { letGoOfControls(); };
-    newWave.onClick = [this] { drawing.begin(); };
+    newWave.onClick = [this] {
+        if (!waveList.isCurrentlyScrollingOnDrag())
+            drawing.begin();
+    };
     display.onDraw = [this] {
         onDraw();
         preview.hearChosenWaveform();
@@ -255,7 +258,7 @@ void ControlsView::makeControls()
         for (const auto& place : block.places) {
             if (place.control->control == Control::waveform) {
                 placeWavesAndDisplay(place, order++);
-                displayHeading = block.headingBounds.withLeft(display.getX());
+                displayHeading = block.headingBounds.withLeft(displayPlace.getX());
                 continue;
             }
             auto& component = componentFor(place);

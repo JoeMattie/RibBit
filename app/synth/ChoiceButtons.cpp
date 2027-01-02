@@ -187,8 +187,9 @@ void ChoiceButtons::paintOverChildren(juce::Graphics& g)
     if (!hasKeyboardFocus(true))
         return;
     g.setColour(look::colour::focus);
-    g.drawRoundedRectangle(buttons[chosen()]->getBounds().toFloat().reduced(look::size::focusRing / 2),
-                           look::size::corner, look::size::focusRing);
+    const float inset = isInNote ? synthpage::focusInsetInNote : 0;
+    const auto ring = buttons[chosen()]->getBounds().toFloat().reduced(look::size::focusRing / 2 + inset);
+    g.drawRoundedRectangle(ring, look::size::corner - inset, look::size::focusRing);
 }
 
 bool ChoiceButtons::keyPressed(const juce::KeyPress& key)

@@ -642,3 +642,20 @@ TEST_CASE("Shoot keeps both first collisions when a second note arrives on the r
     CHECK(play(false, true, true) == 1);
     CHECK(play(false, false, false) == 0);
 }
+
+TEST_CASE("Shoot keeps hitting bumpers under sustained equal-velocity sixteenths")
+{
+    DistortionEffect effect(48000);
+    effect.follow(Settings{.magic = {90}, .ball = Distortion::Ball::shoot, .sync = false, .speed = {0.1f}},
+        allTracks(all));
+    Sidechains notes;
+    notes.notes.onBus = true;
+    std::fill_n(notes.notes.velocity.begin(), 8, 100);
+    Tracks tracks(6000);
+    for (int second = 0; second < 3; ++second) {
+        const auto before = effect.bumperHits();
+        for (int step = 0; step < 8; ++step)
+            effect.letThrough(tracks.part(0, 6000), {}, notes);
+        CHECK(effect.bumperHits() > before);
+    }
+}

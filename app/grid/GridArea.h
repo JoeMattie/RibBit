@@ -45,6 +45,7 @@ public:
     void lookAndFeelChanged() override;
 
     std::function<bool()> isRotateOn;
+    std::function<void()> openAutomationGraph;
     std::function<bool()> deleteIfEditingPatterns;
     bool keyPressed(const juce::KeyPress&) override;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
@@ -115,6 +116,7 @@ private:
         PressTime pressed;
         PressButton button;
         PressKind kind;
+        SelectionKeys selectionKeys{};
         bool isPlain = true; // No key was held.
         juce::ModifierKeys held{}; // Now. At the drop, they decide between Move and Clone.
         std::optional<FirstDirection> firstDirection{}; // Once it is more than the shaking of a hand.

@@ -341,7 +341,9 @@ void MixerBoard::showDrag(const DraggedEffect* effect)
 void MixerBoard::placeHeadings()
 {
     for (auto& [rack, heading] : headings) {
-        auto area = headingOf(rack).withTrimmedTop(-lineOfOutline);
+        auto area = headingOf(rack);
+        if (rack != Rack::master || !wayBack.isVisible())
+            area = area.withTrimmedTop(-lineOfOutline);
         if (!isCompact() && picture == nullptr) // Down to the places. Below a picture, the fader can begin right there.
             area.setBottom(besideSends.getY());
         heading.setBounds(area);
@@ -492,8 +494,8 @@ void MixerBoard::resized()
             area.removeFromLeft(betweenOutlines);
         }
     }
-    const juce::Rectangle<int> aboveFader{area.getX(), TrackStrip::aboveOnlySend, VolumeControl::width,
-                                          TrackStrip::spaceAboveDeck - 2 - TrackStrip::aboveOnlySend};
+    const juce::Rectangle<int> aboveFader{area.getX(), TrackStrip::aboveOnlySend - spaceUnderPicture,
+                                          VolumeControl::width, 32};
     wayBack.setBounds(aboveFader.reduced(VolumeControl::besideStrip, 0));
     master.setBounds(area.removeFromLeft(VolumeControl::width));
     placeHeadings();

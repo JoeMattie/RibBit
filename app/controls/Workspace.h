@@ -3,6 +3,7 @@
 #include "../grid/HeardPlayhead.h"
 #include "../options/Toggles.h"
 #include "ArpKeys.h"
+#include "CellSelection.h"
 #include "ChordTracks.h"
 #include "CopyStep.h"
 #include "HalfDone.h"
@@ -265,6 +266,8 @@ public:
 
     // Cursor and selection. The cursor always lies inside the selection.
     SlotPosition cursor() const { return cursorPosition; }
+    const CellSelection& selectedCells() const { return cells; }
+    void selectCells(const CellSelection&);
     const SlotRect& selection() const { return selectedSlots; }
 
     /// A press on a slot. If that toggle is on, sounds its note until letGoOfNotes(), and changes nothing else.
@@ -343,7 +346,7 @@ public:
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
     /// tapSlot() or dropSelection(). In between, playback does not switch the column on screen. It catches up
     /// afterwards. Letting go also ends the sound of hearSlot(), and what tryPitches() and tryErasing() do.
-    void setDragging(bool);
+    void setDragging(bool, HeldSlider graph = nullptr);
     /// Whether something is held on the grid, or half done. Buttons outside the grid that edit, or change the selection,
     /// do nothing while this is true.
     bool isDragging() const { return gridIsHeld || isHalfDone(); }
@@ -539,6 +542,8 @@ public:
     /// While an edit touches no note, such as the tempo or a control of an instrument, an open chord goes on, and a key
     /// that waits still waits. The notes before the edit and the notes after it are then undo steps of their own.
     bool change(const Command&, HeldSlider = nullptr);
+    /// Follow Velocity after both the order change and the selection of the moved column.
+    [[nodiscard]] auto movingColumn() { return WholeAction{*this}; }
     /// Call it when a slider is held, already before its first change.
     void hold(HeldSlider);
     /// False once anything but a key has changed the song, or another slider is held.
@@ -751,7 +756,7 @@ private:
     void placeCursor(SlotPosition, const SlotRect& newSelection);
     void forgetPlaceOfCopy();
     /// The same when it was not the person who moved it. See paste().
-    void carryCursorTo(SlotPosition, const SlotRect& newSelection, MoveBy = MoveBy::hand);
+    void carryCursorTo(SlotPosition, const SlotRect& newSelection, MoveBy = MoveBy::hand, const CellSelection* = nullptr);
     void selectWritten(const SlotRect&);
     void moveCursorOn(const SlotRect& written);
     void moveCursorBy(int steps);
@@ -828,7 +833,7 @@ private:
         int song; // See timesSongChanged.
         Identity pattern;
         SlotPosition slot;
-        Note note;
+        Velocity velocity;
         bool operator==(const NoteInSong&) const = default;
     };
     /// Lives as long as an action that does several things, such as Paste, which writes and then moves the cursor on.
@@ -902,6 +907,7 @@ private:
     mutable SettingsWithNote shownSettings;
     HeardControls heardControls;
     SlotPosition cursorPosition;
+    CellSelection cells;
     SlotRect selectedSlots;
     std::optional<Erasure> lastErasure;
     std::optional<Carried> carried;
@@ -920,6 +926,7 @@ private:
     PlaybackOfSong background; // Of the song that is not in view. The engine has one there, also when we do not.
     std::optional<Identity> followedInHistory; // Plays on while Undo and Redo keep showing it.
     bool gridIsHeld = false;
+    HeldSlider draggedGraph = nullptr;
     bool gridIsCovered = false;
     std::optional<HalfDoneHere> halfDone;
 
@@ -952,6 +959,7 @@ private:
     Press stepPress = Press::none;
     const Press beatPreviews = held.newPress(); // Shared by all notes that end by themselves.
     HeldSlider heldSlider = nullptr;
+    std::vector<NewSlot> arpBeforeDrag;
     std::map<std::string, PlayPosition> sweepStarts; // One drag can move several controls.
     StepOf openStep = StepOf::nobody;
 

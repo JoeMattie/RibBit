@@ -351,6 +351,9 @@ TEST_CASE("one notch of the wheel is 1 dB wherever the pointer stands, and only 
         static juce::int64 now = 1000;
         window.turnWheelAt(picture, place, {0.0f, up, false, false, false}, now += 1000);
     };
+    auto& autoGain = test::find<mixer::RackButton>(picture, "Auto Gain");
+    turnAt(autoGain.getBounds().getCentre().toFloat(), FaderMouse::oneNotch);
+    CHECK(rig.threshold() == -9);
     int expected = -9;
     for (const auto& place : {juce::Point{600.0f, 60.0f}, {600.0f, 150.0f}, {1220.0f, 100.0f}, {10.0f, 100.0f}}) {
         turnAt(place, FaderMouse::oneNotch);
@@ -563,6 +566,7 @@ TEST_CASE("the words of the picture of a compressor have room beside each other"
     const mixer::SquashHistory::Loudest some{-1.14f, 0.96f};
     CHECK(mixer::loudestInWords(some, 0) == "Loudest before " + minus + "1.1 dB, after +1.0 dB");
     CHECK(mixer::loudestInWords(some, 1) == "Loudest in Track 1 " + minus + "1.1 dB, out +1.0 dB");
+    CHECK(mixer::loudestInWords(some, 0, true) == "Loudest detector " + minus + "1.1 dB, out +1.0 dB");
     const int threeSecondsAgo = picture.plot().getRight() - picture.plot().getWidth() * 3 / 4;
     for (const int track : {0, trackCount}) {
         const auto widest = mixer::loudestInWords(mixer::SquashHistory::Loudest{-35.9f, -35.9f}, track);

@@ -250,6 +250,14 @@ public:
     {
         return mixer.delayFrames(rackOf(song), groupEffectsOf(song), chainOf(song.masterEffects));
     }
+    /// After the first render, include any switches set by opening automation.
+    int heardDelayFrames(const Song& song) const
+    {
+        if (!heard.hasChanges())
+            return delayFrames(song);
+        const auto& mix = heard.mix();
+        return mixer.delayFrames(mix.rack, mix.groupEffects, mix.masterEffects);
+    }
     /// Those of the limiter alone. They are still to come when isSilent() turns true.
     int delayFrames() const { return mixer.limiterDelayFrames(); }
 

@@ -21,6 +21,8 @@ A repeat shares its notes with every use of the same pattern number. A clone has
 
 For a single pattern, **Copy** prepares its notes for [Paste in the Note Grid](write-notes.md#cut-copy-paste-and-delete). For whole columns, [copy a group](#copy-a-group-of-columns).
 
+Look for **New**, **Clone**, **Repeat**, and **Copy** on the bar between the grids. Their icons match the editing controls in the Note Grid.
+
 ![Pattern 03 in row D of column 5. The green outline and up arrow on Switch grid focus mark the Pattern Grid as active. Part of the next column appears after column 16.](../images/patterns.png)
 
 ## Choose patterns, columns, and rows
@@ -120,6 +122,8 @@ When a pattern is cloned or repeated in a column, empty slots stay empty. A patt
 3. Click **Copy**.
 4. Click the column after which the group should go.
 5. Click **Paste clone** to make new patterns, or **Paste repeat** to reuse the same patterns.
+
+![After copying columns 2 through 4 and selecting column 5, Paste clone and Paste repeat show the same clipboard icon beside Delete.](../images/pattern-copy.png)
 
 **Paste clone** makes a new pattern number for each pattern in the group. A pattern that appears twice in the group is copied once and both places use the copy. **Paste repeat** adds the same pattern numbers, so changes to one show in both places. Paste goes after the current column. If the group would go past 500 columns or needs more new pattern numbers than are free, nothing is pasted and RibBit says why.
 

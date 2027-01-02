@@ -66,6 +66,8 @@ public:
     // it, and Undo of that brings it back. One around nothing is none.
     void selectBlock(std::optional<PatternBlock>);
     std::optional<PatternBlock> block() const;
+    void selectCells(const CellSelection&);
+    std::optional<CellSelection> selectedCells() const;
     // Moves or copies its patterns. The box is around them at their new place then. What is on screen stays there.
     bool dropBlock(const PatternBlock&, const DropTarget&, std::optional<CopyOfPattern>);
     bool canDropBlock(const PatternBlock&, const DropTarget&, std::optional<CopyOfPattern>) const;
@@ -128,7 +130,7 @@ private:
 
     struct BlockInOrder {
         std::vector<Column> order;
-        PatternBlock block;
+        CellSelection cells;
     };
     std::deque<BlockInOrder> blocks; // The one box, where it was in each song since it was drawn, for Undo and Redo
 

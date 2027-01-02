@@ -3,6 +3,14 @@
 
 namespace iconsequence::grid {
 
+int firstPitchKeptInCell(const SlotGrid& slots, int track)
+{
+    int first = stepCount;
+    while (first > 0 && std::holds_alternative<Note>(slots.at({track, first - 1})))
+        --first;
+    return first;
+}
+
 namespace {
 void addArea(juce::RectangleList<int>& areas, juce::Rectangle<float> area)
 {
@@ -22,17 +30,20 @@ bool hasOtherLook(const Slot& slot, const GridPicture& before, const GridPicture
 void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, const GridPicture& before,
                      const GridPicture& after)
 {
-    for (int track = 0; track < trackCount; ++track)
+    for (int track = 0; track < trackCount; ++track) {
+        const auto [first, end] = std::minmax({firstPitchKeptInCell(before.slots, track),
+                                               firstPitchKeptInCell(after.slots, track)});
+        for (int step = first; step < end; ++step)
+            addArea(areas, layout.slot({track, step}));
         for (int step = 0; step < stepCount; ++step) {
             const auto& slot = after.slots.at({track, step});
             const auto& previous = before.slots.at({track, step});
             if (previous != slot || hasOtherLook(slot, before, after)) {
                 const auto cell = layout.slot({track, step});
                 addArea(areas, cell.getUnion(markBounds(cell, previous)).getUnion(markBounds(cell, slot)));
-                if (step == stepCount - 1 && std::holds_alternative<Note>(previous) != std::holds_alternative<Note>(slot))
-                    addArea(areas, layout.slot({track, step - 1}));
             }
         }
+    }
 }
 
 // All of them as one area. See addChangedTails().
@@ -141,11 +152,15 @@ juce::RectangleList<int> changedAreas(const GridLayout& layout, const GridPictur
             if (picture->strokeFrame)
                 addArea(areas, layout.slots(*picture->strokeFrame));
 
-    if (before.selection != after.selection || before.liftedFrom != after.liftedFrom ||
+    if (before.selection != after.selection || before.cells != after.cells ||
+        before.liftedFrom != after.liftedFrom ||
         before.landsAsCopy != after.landsAsCopy || before.isBoxBeingDrawn != after.isBoxBeingDrawn ||
         before.selectorColour != after.selectorColour || before.redness != after.redness)
         for (const auto* picture : {&before, &after}) {
             addArea(areas, layout.slots(picture->selection));
+            if (picture->cells)
+                for (const auto box : picture->cells->rectangles())
+                    addArea(areas, layout.slots({box.getY(), box.getX(), box.getHeight(), box.getWidth()}));
             if (picture->liftedFrom)
                 addArea(areas, layout.slots(*picture->liftedFrom));
         }

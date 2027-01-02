@@ -195,12 +195,60 @@ TEST_CASE("only the slots that change on the back are drawn again, and all of th
     CHECK(grid::changedAreas(places, before, after).getBounds().contains(places.allSlots().getSmallestIntegerContainer()));
 }
 
-TEST_CASE("dragging an automation point updates both views before release and Undo restores the whole gesture")
+TEST_CASE("automation graph and grid share the selected slot across controls")
 {
     BackGrid t;
     auto& workspace = t.context.workspace;
     REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), filled,
         {.changes = {{"track.6.volume", 20.0}, {"master.volume", 90.0}}})));
+    constexpr SlotPosition beside{6, filled.step};
+    workspace.select(SlotRect::single(beside));
+    t.settle();
+    AutomationGraph graph(t.context, t.grid);
+    graph.setSize(t.grid.getWidth(), 300);
+    const auto legend = graph.selectedTarget();
+    const auto checkRings = [&](bool expected) {
+        const auto image = graph.createComponentSnapshot(graph.getLocalBounds());
+        for (const float fraction : {0.2f, 0.9f}) {
+            const auto centre = graph.position(filled.step, fraction).roundToInt();
+            const auto white = [&](int dx) {
+                const auto pixel = image.getPixelAt(centre.x + dx, centre.y);
+                return std::min({pixel.getRed(), pixel.getGreen(), pixel.getBlue()}) > 200;
+            };
+            CHECK((white(7) || white(8)) == expected);
+        }
+    };
+    checkRings(false);
+    t.tap(filled);
+    checkRings(true);
+    t.type(juce::KeyPress(juce::KeyPress::rightKey));
+    checkRings(false);
+
+    test::Finger pointer(graph);
+    pointer.press(graph.position(filled.step, 0.9f));
+    pointer.release();
+    CHECK(workspace.selection() == SlotRect::single(filled));
+    CHECK(workspace.cursor() == filled);
+    REQUIRE(workspace.noteOnControls());
+    CHECK(workspace.noteOnControls()->slot == filled);
+    CHECK(graph.selectedTarget() == legend);
+    checkRings(true);
+
+    workspace.showSide(PatternSide::notes);
+    t.tap(beside);
+    pointer.press(graph.position(filled.step, 0.2f));
+    pointer.release();
+    CHECK(workspace.side() == PatternSide::notes);
+    CHECK(workspace.cursor() == filled);
+    CHECK(t.slots() == t.front);
+}
+
+TEST_CASE("dragging an automation point updates both views before release and Undo restores the whole gesture")
+{
+    BackGrid t;
+    auto& workspace = t.context.workspace;
+    REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), filled,
+        {.changes = {{"track.6.volume", 4.0}, {"master.volume", 90.0}}})));
     REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), {5, 10},
         {.changes = {{"track.6.volume", 34.0}}})));
     REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), empty,
@@ -214,11 +262,13 @@ TEST_CASE("dragging an automation point updates both views before release and Un
     pointer.press(graph.position(8, 0.2f));
     pointer.dragTo(graph.position(8, 0.7f));
     t.settle();
-    CHECK(t.back().at(filled).changes.at("track.6.volume") == ControlValue{70.0});
+    CHECK(t.back().at(filled).changes.at("track.6.volume") == ControlValue{49.0});
     CHECK(t.grid.shownPicture().back == t.back());
     pointer.dragTo(graph.position(10, 0.5f));
     pointer.dragTo(graph.position(12.2f, 0.4f));
     t.settle();
+    CHECK(workspace.cursor() == empty);
+    CHECK(workspace.selection() == SlotRect::single(empty));
     const auto moved = t.back();
     CHECK(moved.size() == before.size());
     CHECK(moved.at({5, 10}) == before.at({5, 10}));
@@ -227,7 +277,7 @@ TEST_CASE("dragging an automation point updates both views before release and Un
     CHECK(curve.points.back().slot == empty);
     CHECK(curve.points.back().fraction == doctest::Approx(0.4));
     CHECK(moved.at(filled).changes == ControlChanges{{"master.volume", 90.0}});
-    CHECK(moved.at(empty).changes == ControlChanges{{"master.volume", 60.0}, {"track.6.volume", 40.0}});
+    CHECK(moved.at(empty).changes == ControlChanges{{"master.volume", 60.0}, {"track.6.volume", 16.0}});
     CHECK(moved.at(empty).glide);
     CHECK(t.grid.shownPicture().back == moved);
     SUBCASE("Escape cancels even if the pointer is released later")
@@ -236,6 +286,7 @@ TEST_CASE("dragging an automation point updates both views before release and Un
         REQUIRE(component.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
         pointer.release();
         CHECK(t.back() == before);
+        CHECK(workspace.cursor() == filled);
         CHECK_FALSE(t.context.editor.canRedo());
     }
     SUBCASE("release groups the value and step changes")
@@ -252,7 +303,7 @@ TEST_CASE("double-clicking the automation graph writes the sole control at the c
     BackGrid t;
     auto& workspace = t.context.workspace;
     REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), filled,
-        {.changes = {{"master.volume", 20.0}}})));
+        {.changes = {{"master.volume", 4.0}}})));
     workspace.select(SlotRect::single(filled));
     t.settle();
     AutomationGraph graph(t.context, t.grid);
@@ -261,14 +312,14 @@ TEST_CASE("double-clicking the automation graph writes the sole control at the c
     SUBCASE("create a new note") {}
     SUBCASE("update an existing point") { destination = filled; }
     const auto before = t.back();
-    const auto at = graph.position(static_cast<float>(destination.step), 0.75f);
+    const auto at = graph.position(static_cast<float>(destination.step), 0.5f);
     using Source = juce::MouseInputSource;
     juce::Component& component = graph;
     const auto now = juce::Time::getCurrentTime();
     component.mouseDoubleClick({juce::Desktop::getInstance().getMainMouseSource(), at, Mods::leftButtonModifier,
         Source::defaultPressure, Source::defaultOrientation, Source::defaultRotation, Source::defaultTiltX,
         Source::defaultTiltY, &graph, &graph, now, at, now, 2, false});
-    CHECK(t.back().at(destination).changes.at("master.volume") == ControlValue{75.0});
+    CHECK(t.back().at(destination).changes.at("master.volume") == ControlValue{25.0});
     workspace.undo();
     CHECK(t.back() == before);
 }
@@ -278,7 +329,7 @@ TEST_CASE("playback hears a dragged automation point before release")
     BackGrid t;
     auto& workspace = t.context.workspace;
     REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), filled,
-        {.changes = {{"master.volume", 20.0}}})));
+        {.changes = {{"master.volume", 4.0}}})));
     workspace.select(SlotRect::single(filled));
     t.settle();
     AutomationGraph graph(t.context, t.grid);
@@ -290,6 +341,95 @@ TEST_CASE("playback hears a dragged automation point before release")
     pointer.press(graph.position(8, 0.2f));
     pointer.dragTo(graph.position(8, 0.7f));
     t.listen(48000);
-    CHECK(t.context.engine.heardValues().at(target) == 70.0f);
+    CHECK(t.context.engine.heardValues().at(target) == 49.0f);
     pointer.release();
+}
+
+TEST_CASE("the automation graph follows Glide into the next column")
+{
+    test::TestGrid t;
+    auto& workspace = t.context.workspace;
+    const auto next = t.addColumn();
+    // The boundary is three quarters of the way from 20 to 80. Compare heights in the graph's own scale.
+    REQUIRE(workspace.change(setAutomationNote(0, {5, 0}, {.changes = {{"track.6.volume", 65.0}}})));
+    REQUIRE(workspace.change(setAutomationNote(0, filled, {.changes = {{"track.6.volume", 20.0}}})));
+    REQUIRE(workspace.change(setAutomationNote(next, filled, {.changes = {{"track.6.volume", 80.0}}, .glide = true})));
+    workspace.showSide(PatternSide::automation);
+    workspace.select(SlotRect::single(filled));
+    t.settle();
+    AutomationGraph graph(t.context, t.grid);
+    REQUIRE(graph.curves().size() == 1);
+    const auto& path = graph.curves().front().path;
+    REQUIRE_FALSE(path.empty());
+    CHECK(path.back().x == stepCount);
+    CHECK(path.back().y == doctest::Approx(path.front().y));
+}
+
+TEST_CASE("automation graph heights and vertical edits follow the travel of each control")
+{
+    struct Range {
+        const char* key;
+        double bottom, middle, top;
+        double nearestHeight = 0.5;
+    };
+    const Range ranges[]{
+        {"track.6.volume", 0, 25, 100},
+        {"group.2.volume", 0, 25, 100},
+        {"master.volume", 0, 25, 100},
+        {"track.6.send_1", 0, 50, 100},
+        {"effect.1.eq.band.2.frequency", 20, 630, 20000},
+        {"effect.1.eq.band.2.gain", -18, 0, 18},
+        {"effect.1.filter.cutoff", 20, 640, 18000, 30.0 / 59},
+        {"effect.1.reverb.gap_ms", 0, 79, 250, std::pow(79.0 / 250, 0.6)},
+        {"effect.1.compressor.attack_ms", 1, 20, 100, 14.0 / 27},
+    };
+    for (const auto& range : ranges) {
+        CAPTURE(std::string(range.key));
+        BackGrid t;
+        auto& workspace = t.context.workspace;
+        REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), filled,
+            {.changes = {{range.key, range.bottom}}})));
+        workspace.select(SlotRect::single(filled));
+        t.settle();
+        AutomationGraph graph(t.context, t.grid);
+        graph.setSize(1000, 300);
+        REQUIRE(graph.curves().size() == 1);
+        const auto height = [&] { return graph.curves().front().points.front().fraction; };
+        CHECK(height() == 0);
+        test::Finger pointer(graph);
+        pointer.press(graph.position(8, 0));
+        pointer.dragTo(graph.position(8, 0.5f));
+        CHECK(t.back().at(filled).changes.at(range.key) == ControlValue{range.middle});
+        CHECK(height() == doctest::Approx(range.nearestHeight));
+        pointer.dragTo(graph.position(8, 1));
+        CHECK(t.back().at(filled).changes.at(range.key) == ControlValue{range.top});
+        CHECK(height() == 1);
+        pointer.dragTo(graph.position(8, 0));
+        pointer.release();
+        CHECK(t.back().at(filled).changes.at(range.key) == ControlValue{range.bottom});
+    }
+}
+
+TEST_CASE("automation graph heights move smoothly between neighbouring EQ notches during Glide")
+{
+    BackGrid t;
+    auto& workspace = t.context.workspace;
+    REQUIRE(workspace.change(setEffect(0, Eq{})));
+    const std::string key = "effect.1.eq.band.2.frequency";
+    REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), filled, {.changes = {{key, 630.0}}})));
+    REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), empty,
+        {.changes = {{key, 670.0}}, .glide = true})));
+    workspace.select(SlotRect::single(filled));
+    t.settle();
+    AutomationGraph graph(t.context, t.grid);
+    REQUIRE(graph.curves().size() == 1);
+    const auto& path = graph.curves().front().path;
+    float previous = 0.5f;
+    for (int step = 9; step < 12; ++step) {
+        const auto point = std::ranges::find(path, static_cast<float>(step), &juce::Point<float>::x);
+        REQUIRE(point != path.end());
+        CHECK(point->y > previous);
+        CHECK(point->y < 61.0f / 120);
+        previous = point->y;
+    }
 }

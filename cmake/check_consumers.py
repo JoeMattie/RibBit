@@ -51,7 +51,7 @@ def targets(commands, files):
     root = Path.cwd()
     tests_enabled = False
     for entry in commands:
-        output = entry.get("output") or entry["command"]
+        output = (entry.get("output") or entry["command"]).replace("\\", "/")
         match = re.search(r"CMakeFiles/([^/]+)\.dir/", output)
         if match and match[1].startswith("app_") and match[1].endswith("_tests"):
             tests_enabled = True

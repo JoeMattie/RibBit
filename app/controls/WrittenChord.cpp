@@ -101,6 +101,16 @@ bool WrittenChord::isWholeHeld() const
 
 SlotRect WrittenChord::box() const
 {
+    if (pads) {
+        // A replacement hit can use a freed track away from the cursor, which stays inside the selection.
+        int first = cursor.track;
+        int last = cursor.track;
+        for (const auto& pad : notes) {
+            first = std::min(first, *pad.soundsOn);
+            last = std::max(last, *pad.soundsOn);
+        }
+        return SlotRect::spanning({first, cursor.step}, {last, cursor.step});
+    }
     const SlotRect row = slotsOfChord(cursor);
     const int tracks = isArp ? 1 : std::max(size(), 1);
     if (cursor.track + tracks > row.track + row.tracks)

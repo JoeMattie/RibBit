@@ -8,9 +8,9 @@
 | [Classic](https://joemattie.github.io/RibBit/classic/) | Make a four-track, 16-step loop. Load a local project or open a downloaded `.ribweb` file. | [Make a loop](manual/browser-beta.md) · [Save and reopen projects](manual/browser-projects.md) |
 | Desktop app | Save `.rib` songs, export files, and connect MIDI equipment. Desktop songs and Classic projects are incompatible. | [Build your first song](manual/first-song.md) |
 
-Desktop and the browser window share a version number. Look inside the RibBit logo at the top left to check your build.
+Check each build separately. Look for the version inside the RibBit logo at the top left.
 
-The rest of this manual covers [RibBit 0.1.86 for desktop](https://github.com/JoeMattie/RibBit/releases/tag/0.1.86). [Help](manual/controls.md#options) opens the newest manual on `main`, which may differ from your build. See [Version notes](manual/version-notes.md) for changes in each test build.
+The rest of this manual covers [RibBit 0.1.87 for desktop](https://github.com/JoeMattie/RibBit/releases/tag/0.1.87). [Help](manual/controls.md#options) opens the newest manual on `main`, which may differ from your build. See [Version notes](manual/version-notes.md) for changes in each test build.
 
 **Keep a separate copy before you save. Test 77 and earlier cannot open a song with any nonzero Offset.** Set every note’s **Offset** back to **0** to remove this requirement. See [Delay a note](manual/write-notes.md#delay-a-note).
 
@@ -29,7 +29,7 @@ Use the [context bar](manual/controls.md#editing-bar) between the grids to switc
 - Use [Record notes while the song plays](manual/recording.md) to turn on **Follow** and **Write**, press **Play**, and play along from the screen, computer keys, or a MIDI keyboard, forwards or with **Reverse**. The cursor follows the music, held keys write chords on rows below each other, **Arp** writes them as one arp note, **Rec. wipes** deletes old notes on the rows you play, and the last note is kept at **Stop**.
 - Use [Automation](manual/automation.md) to turn a pattern over, add automation events with **New**, [edit points in Graph](manual/automation.md#edit-automation-points), [record an EQ sweep](manual/automation.md#record-an-eq-sweep) with **Write** and **Follow**, place **Break** (**END**), and watch controls move during playback.
 - Use [Play notes with the keyboard](manual/keyboards.md) to play with the piano, **Pads**, **Keytar** rows, computer keys on the lower two rows, or MIDI keys, to play a MIDI keyboard on the **Keytar** rows, and to write chords.
-- Use [Choose and shape a sound](manual/sounds.md) to choose a sound from folders including **This song**, move your own sounds between your folders and rename or delete your own folders, play up to four oscillators and make a chord from one note, use the arpeggiator and arp notes, draw and keep your own waves, edit the synth controls, see the wave and envelope beside the wave choices, choose the colour of each instrument, and save, rename, or delete your own preset.
+- [Choose and shape a sound](manual/sounds.md). Find the [six starter instruments](manual/sounds.md#starter-instruments), browse 424 factory sounds, change the octave in **Instrument Edit**, and save your own presets.
 - Use [Change the colours with skins](manual/skins.md) to choose one of five skins, make a skin of your own with eight colours, save it as a file, rename or delete it, share it with other people, and turn **Instrument colour in the notes** on or off.
 - [Mix tracks](manual/mixing.md) covers volume, mute, solo, routing, and presets. See the [six pedals added in test 73](manual/test-73-pedals.md) for controls and [automation](manual/automation.md#automate-the-new-pedals) for step changes and slides.
 - Use [Use two songs at once](manual/two-songs.md) to keep two songs in X and Y, switch with the buttons or the key beside **]**, let one play while you work in the other, take over on the beat, copy notes between them, and keep each file and its changes separate.
@@ -54,5 +54,5 @@ Use the [context bar](manual/controls.md#editing-bar) between the grids to switc
 
 ## About this manual
 
-- [Version notes](manual/version-notes.md) cover 0.1.86 changes, known issues, compatibility, and picture sources.
+- [Version notes](manual/version-notes.md) cover 0.1.87 changes, known issues, compatibility, and picture sources.
 - [RibBit README](../README.md) has the short overview and download links.

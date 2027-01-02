@@ -8,6 +8,9 @@ namespace iconsequence::synthpage {
 
 // All widths of the sections. Every button and every control is equally wide, and the display takes what is left.
 inline constexpr int buttonWidth = 58;
+
+// Two pixels for the automation edge and one between it and the keyboard ring.
+inline constexpr int focusInsetInNote = 3;
 inline constexpr int gapInBlock = 4; // Between two buttons, also from top to bottom.
 inline constexpr int gapBetweenBlocks = 10;
 inline constexpr int scrollBarOfWaves = 8;

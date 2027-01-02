@@ -406,14 +406,23 @@ void OpenInstrument::putWave(const OscillatorAt& place, const Setting& wave)
         restoreWave(place, wave);
 }
 
-void OpenInstrument::restoreWave(const OscillatorAt& place, const Setting& wave)
+void OpenInstrument::restoreWave(const OscillatorAt& place, const Setting& wave, std::span<const size_t> strokes)
 {
     const auto* found = find(place.sound);
     if (found == nullptr)
         return;
     auto settings = settingsOf(*found, static_cast<size_t>(place.oscillator));
     store(settings, controlInfo(Control::waveform), wave);
+    const auto step = editor.undoStepNumber();
     changeOscillator(place, std::move(settings));
+    if (step && !strokes.empty() && editor.undoStepNumber() != step) {
+        editor.foldCancellationInto(*step, strokes, [&](Song& song) {
+            auto& sound = song.instruments.at(static_cast<size_t>(place.sound.number.value() - 1));
+            const auto index = static_cast<size_t>(place.oscillator);
+            auto& controls = index == 0 ? sound.controls : sound.otherOscillators.at(index - 1);
+            store(controls, controlInfo(Control::waveform), wave);
+        });
+    }
     auto name = nameOf(controlInfo(Control::waveform), place.oscillator);
     name.number = place.sound.number.value();
     workspace.keepByHand(name); // Every drawn wave has the same number, so the engine sees no change.
@@ -526,6 +535,8 @@ std::optional<OpenInstrument::Seen> OpenInstrument::seenNow() const
 void OpenInstrument::openWhatChanged()
 {
     const auto before = std::exchange(lastSeen, seenNow());
+    if (chosenOscillator && (!lastSeen || !lastSeen->sound.isSameSound(chosenOscillator->sound)))
+        chosenOscillator.reset();
     if (lastSeen && (before ? before->note : std::nullopt) != lastSeen->note)
         return openWhatIsInNote();
     if (!before || !lastSeen || before->sound != lastSeen->sound)
@@ -689,7 +700,8 @@ void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const T
 {
     if (!canPlay(info))
         return;
-    if (wanted == setting(info)) {
+    // A typed pitch can match the cursor and still change other selected arp notes.
+    if (wanted == setting(info) && !(turn == nullptr && showsArpNote(info))) {
         const auto isOfSong = !showsArpNote(info) && !goesIntoNote(info);
         if (isOfSong && workspace.isChangedInPlay(nameOf(info))) // The song has it already, but nobody hears it.
             workspace.keepByHand(nameOf(info));
@@ -790,8 +802,7 @@ std::shared_ptr<const OpenInstrument::Turn> OpenInstrument::beginTurn(bool byFin
     if (!oscillatorNow)
         return nullptr;
     const auto here = info != nullptr ? controlHere(*info) : std::optional{ControlAt{*oscillatorNow}};
-    if (auto other = turnByFinger.lock();
-        byFinger && other && isOpen(*other) && other->control.arpNote == here->arpNote)
+    if (auto other = turnByFinger.lock(); byFinger && other && isOpen(*other))
         return other;
     auto turn = std::make_shared<const Turn>(workspace, *here);
     if (byFinger)
@@ -880,7 +891,11 @@ juce::String OpenInstrument::nameOfChoice(const ControlInfo& info, int place) co
 {
     if (info.control != Control::waveform || place < firstDrawn)
         return valueText(info, place);
-    return nameOfDrawn(drawnChoices().at(static_cast<size_t>(place - firstDrawn)).name);
+    const auto choices = drawnChoices();
+    const auto& wave = choices.at(static_cast<size_t>(place - firstDrawn));
+    const auto name = nameOfDrawn(wave.name);
+    const auto sameName = [&](const DrawnChoice& other) { return other.number > 0 && isSameName(wave.name, other.name); };
+    return wave.number == 0 && std::ranges::any_of(choices, sameName) ? name + " (in sound)" : name;
 }
 
 WaveLook OpenInstrument::lookOfWave(int place) const
@@ -903,18 +918,12 @@ OpenInstrument::Setting OpenInstrument::settingAt(const ControlInfo& info, doubl
     const auto choices = drawnChoices();
     if (const auto drawn = juce::roundToInt(place) - firstDrawn; drawn >= 0 && !choices.empty()) {
         const auto& chosen = choices[std::min(static_cast<size_t>(drawn), choices.size() - 1)];
+        const auto* current = before.drawnWave ? std::get_if<DrawnWave>(&*before.drawnWave) : nullptr;
+        if (current && chosen.isSameAs(*current))
+            return {std::string{drawnWaveform}, before.drawnWave};
         return {std::string{drawnWaveform}, DrawnWave{chosen.name, *chosen.points}};
     }
-    const auto* drawn = before.drawnWave ? std::get_if<DrawnWave>(&*before.drawnWave) : nullptr;
-    const auto isLeft = goesIntoNote(info) || drawn == nullptr || !isInListOrDeleted(*drawn);
-    return {toStore(info, place), isLeft ? before.drawnWave : std::nullopt};
-}
-
-bool OpenInstrument::isInListOrDeleted(const DrawnWave& wave) const
-{
-    const auto choices = drawnChoices();
-    return std::ranges::find(deletedWaves, wave) != deletedWaves.end()
-        || std::ranges::any_of(choices, [&](const auto& choice) { return choice.number > 0 && choice.isSameAs(wave); });
+    return {toStore(info, place), before.drawnWave};
 }
 
 std::optional<OwnPresetNumber> OpenInstrument::ownWaveHere() const
@@ -946,12 +955,9 @@ Status OpenInstrument::deleteWave(OwnPresetNumber number)
     for (const auto& entry : allWaves.all()) {
         if (!entry.isOwn() || entry.id != SoundId{number})
             continue;
-        const DrawnWave wave{entry.sound->name, drawnWaveIn(entry.sound->controls)->points};
         const auto removed = allPresets.own().remove(entry.ownId());
-        if (removed) {
-            deletedWaves.push_back(wave);
+        if (removed)
             allPresets.own().changes.sendChangeMessage(); // The song stays as it is, so nothing else tells the page.
-        }
         return removed;
     }
     return Error{ErrorKind::refused, "That wave is not there any more."};

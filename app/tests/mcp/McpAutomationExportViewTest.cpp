@@ -6,12 +6,14 @@
 #include "../shell/PageWithButtons.h"
 #include "grid/AutomationGraph.h"
 #include "keyboard/Piano.h"
+#include "../DoubleClickTime.h"
 #include "../HiddenWindow.h"
 #include "../Messages.h"
 #include "../controls/Rig.h"
 #include "../files/DiskWithOthers.h"
 #include "app.h"
 #include "core/edit/AutomationCommands.h"
+#include "core/edit/SongCommands.h"
 #include "export/mp3/Mp3Export.h"
 #include "files/Paths.h"
 #include "files/SongTemplate.h"
@@ -19,6 +21,7 @@
 #include "mcp/McpDomains.h"
 #include "mcp/McpServer.h"
 #include "songfile/format/SongText.h"
+#include "synth/engine/SongAutomation.h"
 #include "synth/instruments/ControlTable.h"
 
 #include <doctest/doctest.h>
@@ -986,6 +989,48 @@ TEST_CASE("MCP view/panel controls switch live UI views, select track/pattern/ba
     server.stop();
 }
 
+TEST_CASE("Double-clicking an automation note opens the graph and keeps it open")
+{
+    test::PageWithButtons rig;
+    const test::DoubleClickTime timeout{400};
+    auto& server = rig.model.mcp();
+    REQUIRE(server.startOnPort(0));
+    const auto placed = callTool(server.boundPort(), 1, "place_automation_note",
+        R"({"track":1,"step":6,"targets":{"track.1.volume":20,"master.volume":40}})");
+    REQUIRE(placed["error"].isVoid());
+    REQUIRE_FALSE(static_cast<bool>(placed["result"]["isError"]));
+    rig.deliverChanges();
+    rig.clickButton("Automation");
+    constexpr SlotPosition note{1, 6};
+    const auto secondClick = [&] {
+        rig.window.clickAt(rig.grid, rig.centreOf(note), rig.time += 100);
+        test::deliverMessages();
+    };
+
+    rig.clickSlot(note);
+    CHECK(rig.workspace.cursor() == note);
+    CHECK(rig.all<AutomationGraph>().empty());
+    secondClick();
+    REQUIRE(rig.all<AutomationGraph>().size() == 1);
+    auto& graph = test::find<AutomationGraph>(rig.page, "Automation curves");
+    CHECK(rig.workspace.selection() == SlotRect::single(note));
+    REQUIRE(graph.curves().size() == 2);
+    for (const auto& curve : graph.curves()) {
+        REQUIRE(curve.points.size() == 1);
+        CHECK(curve.points.front().slot == note);
+    }
+
+    juce::Component::SafePointer<AutomationGraph> original{&graph};
+    rig.clickSlot(rig.start);
+    rig.clickSlot(note);
+    secondClick();
+    REQUIRE(original != nullptr);
+    CHECK(original->isShowing());
+    CHECK(rig.workspace.selection() == SlotRect::single(note));
+    rig.clickButton("Automation graph");
+    CHECK(rig.all<AutomationGraph>().empty());
+}
+
 TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the active pattern")
 {
     test::PageWithButtons rig;
@@ -1010,15 +1055,15 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
     const auto& curves = graph.curves();
     CHECK(curves[0].colour != curves[1].colour);
     CHECK(curves[0].name != curves[1].name);
-    CHECK(curves[0].points.front().fraction == doctest::Approx(0.2));
-    CHECK(curves[2].path.back() == juce::Point<float>(stepCount, 0.4f));
+    CHECK(curves[0].points.front().fraction == doctest::Approx(std::sqrt(0.2)));
+    CHECK(curves[2].path.back() == juce::Point<float>(stepCount, std::sqrt(0.4f)));
     call("place_automation_note", R"({"track":1,"step":9,"targets":{"track.1.volume":85,"track.2.volume":55}})");
     REQUIRE(curves[0].path.size() == 4);
-    CHECK(curves[0].path[1] == juce::Point<float>(9, 0.2f));
-    CHECK(curves[0].path[2] == juce::Point<float>(9, 0.85f));
+    CHECK(curves[0].path[1] == juce::Point<float>(9, std::sqrt(0.2f)));
+    CHECK(curves[0].path[2] == juce::Point<float>(9, std::sqrt(0.85f)));
     call("place_automation_note", R"({"track":1,"step":17,"glide":true,"targets":{"track.1.volume":15,"track.2.volume":95}})");
     call("place_automation_note", R"({"track":1,"step":25,"glide":true,"targets":{"track.1.volume":65,"track.2.volume":10}})");
-    CHECK(std::ranges::find(curves[0].path, juce::Point<float>(13, 0.5f)) != curves[0].path.end());
+    CHECK(std::ranges::find(curves[0].path, juce::Point<float>(13, std::sqrt(0.5f))) != curves[0].path.end());
     rig.clickButton(curves[1].name);
     CHECK(graph.selectedTarget() == curves[1].target);
     rig.workspace.tapSlot({1, 3});
@@ -1031,14 +1076,17 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
         Source::defaultRotation, Source::defaultTiltX, Source::defaultTiltY, &graph, &graph, now, at, now, 2, false});
     rig.deliverChanges();
     CHECK(rig.workspace.shownAutomation().at({1, 5}).changes ==
-        ControlChanges{{"master.volume", 35.0}, {"track.2.volume", 65.0}});
+        ControlChanges{{"master.volume", 35.0}, {"track.2.volume", 42.0}});
     call("undo", "{}");
     CHECK(rig.workspace.shownAutomation().at({1, 5}).changes == ControlChanges{{"master.volume", 35.0}});
     call("undo", "{}");
+    rig.clickAt(graph, graph.position(1, 0.2f));
+    CHECK(rig.workspace.cursor() == SlotPosition{1, 1});
+    CHECK(graph.selectedTarget() == curves[1].target);
     for (int width : {1280, 960}) {
         rig.page.setSize(width, width * 5 / 8);
         rig.window.setSize(rig.page.getWidth(), rig.page.getHeight());
-        const auto dot = graph.position(17, 0.95f);
+        const auto dot = graph.position(17, std::sqrt(0.95f));
         const auto slot = rig.grid.slotPlaces().header(17).getTopLeft();
         CHECK(rig.page.getLocalPoint(&graph, dot).x == doctest::Approx(rig.page.getLocalPoint(&rig.grid, slot).x));
         const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
@@ -1051,7 +1099,7 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
         }
     }
     call("set_automation_target", R"({"track":1,"step":25,"control":"track.2.volume","value":30})");
-    CHECK(curves[1].points.back().fraction == doctest::Approx(0.3));
+    CHECK(curves[1].points.back().fraction == doctest::Approx(std::sqrt(0.3)));
     CHECK(graph.selectedTarget() == curves[1].target);
     call("delete_automation_note", R"({"track":1,"step":25})");
     CHECK(curves[1].points.size() == 3);
@@ -1119,4 +1167,48 @@ TEST_CASE("Piano plays the instrument selected in Instrument Edit with or withou
     keys.touch(0, Pitch{60});
     CHECK(rig.process(2048) > 0.0001f);
     keys.lift(0);
+}
+
+TEST_CASE("Automation graph keeps the outgoing Glide when a break in another row skips a point")
+{
+    test::PageWithButtons rig;
+    REQUIRE(rig.workspace.change(addColumn(1)));
+    auto& server = rig.model.mcp();
+    REQUIRE(server.startOnPort(0));
+    int request = 0;
+    const auto call = [&](const char* tool, const char* args) {
+        CAPTURE(tool);
+        const auto result = callTool(server.boundPort(), ++request, tool, args);
+        REQUIRE(result["error"].isVoid());
+        REQUIRE_FALSE(static_cast<bool>(result["result"]["isError"]));
+        rig.deliverChanges();
+    };
+    call("set_slot_marker", R"({"patternId":1,"track":0,"step":16,"kind":"break"})");
+    call("place_automation_note", R"({"place":0,"track":1,"step":8,"targets":{"track.1.volume":20}})");
+    call("place_automation_note", R"({"place":1,"track":1,"step":8,"glide":true,"targets":{"track.1.volume":80}})");
+    call("set_view", R"({"view":"automation"})");
+    rig.clickButton("Automation graph");
+    auto& graph = test::find<AutomationGraph>(rig.page, "Automation curves");
+    REQUIRE(graph.curves().size() == 1);
+    const auto& before = graph.curves().front().path;
+    REQUIRE_FALSE(before.empty());
+    const auto atBreak = before.back().y;
+    REQUIRE(atBreak > before.front().y);
+
+    call("place_automation_note", R"({"place":0,"track":1,"step":24,"targets":{"track.1.volume":90}})");
+    REQUIRE(graph.curves().size() == 1);
+    const auto& curve = graph.curves().front();
+    REQUIRE(curve.points.size() == 2);
+    CHECK(curve.points.back().slot.step == 24);
+    CHECK(std::ranges::find(curve.path, juce::Point<float>{16, atBreak}) != curve.path.end());
+    CHECK(curve.path.back().y == curve.points.back().fraction);
+
+    call("play", R"({"fromStart":true})");
+    rig.runSteps(16);
+    const auto volume = automated::numberOf(*ControlName::from("track.1.volume")).value();
+    const auto heard = rig.app.engine.heardValues().at(volume);
+    REQUIRE(heard);
+    CHECK(*heard == doctest::Approx(50).epsilon(0.002));
+    call("stop", "{}");
+    server.stop();
 }

@@ -73,6 +73,14 @@ void HeardSettings::follow(const PlayableSong& song)
     if (followed == song.identity())
         return;
     followed = song.identity();
+    for (int place = 0; hasChanges() && place < allEffectPlaceCount; ++place) {
+        const auto control = automated::freezeOf(place);
+        if (!changes[control].holds || changes[control].value.now == 0)
+            continue;
+        const auto* room = std::get_if<Reverb>(&effectAt(song.song(), place));
+        if (!room || !room->isOn)
+            end(control);
+    }
     followEffects(effects, song.song().effectIdentities, [this](int one, int other) { exchangeEffects(one, other); });
     const auto own = song.instruments();
     const auto hasAnotherSound = [&](std::size_t control) {
@@ -103,6 +111,12 @@ void HeardSettings::follow(const PlayableSong& song)
 /// Among FX 1 to 8, the amounts of the tracks go along.
 void HeardSettings::exchangeEffects(int one, int other)
 {
+    // The rack moves the settings but leaves the held sound behind.
+    for (const int place : {one, other}) {
+        const auto control = automated::freezeOf(place);
+        if (changes[control].holds)
+            end(control);
+    }
     const auto exchange = [this](std::size_t first, std::size_t second) {
         std::swap(changes[first], changes[second]);
         std::swap(slideStarts[first], slideStarts[second]);
@@ -251,12 +265,6 @@ void HeardSettings::takeOver(const PlayableSong& song)
         }
 }
 
-void HeardSettings::forgetChanges()
-{
-    endFreezes();
-    forgetChangesOfNotes();
-}
-
 void HeardSettings::forgetChangesOfNotes()
 {
     if (!hasChanges() && !isAnyByHand)
@@ -304,7 +312,7 @@ void HeardSettings::beginStep(const PlayableSong& song, const Sequencer& sequenc
             const auto controls = song.automation().controls();
             const auto values = song.automation().valuesBefore(*position.place);
             for (std::size_t index = 0; index < controls.size(); ++index)
-                if (!std::isnan(values[index]))
+                if (!std::isnan(values[index]) && !changes[controls[index]].isFreezeByHand())
                     change(controls[index], {values[index]}, song);
         }
         for (int step = 0; step < position.step; ++step)
@@ -425,6 +433,8 @@ void HeardSettings::changeOnStep(const PlayableSong& song, const Sequencer& sequ
             const auto& place = sequencer.position().place;
             for (const PreparedChange& next : song.automation().changesOn(indexOf(*pattern, song), step)) {
                 const std::size_t control = next.controlIn(row);
+                if (step < sequencer.position().step && changes[control].isFreezeByHand())
+                    continue;
                 const bool isEndOfSlide = place && hasSlidTo(control, next.value, tickOf(song, {place, step}));
                 change(control, {next.value, isEndOfSlide}, song);
             }
@@ -457,6 +467,8 @@ const HeardSettings::Mix& HeardSettings::mixOfNextStep(const PlayableSong& song,
             if (const Pattern* pattern = patterns[static_cast<std::size_t>(row)])
                 for (const PreparedChange& coming : song.automation().changesOn(indexOf(*pattern, song), step)) {
                     const std::size_t control = coming.controlIn(row);
+                    if (step < after->position.step && changes[control].isFreezeByHand())
+                        continue;
                     const bool isOnItsWay = !after->startsAnew && place
                         && hasSlidTo(control, coming.value, tickOf(song, {place, step}));
                     next.write(control, isOnItsWay ? changes[control].value : HeardValue{coming.value});
@@ -477,7 +489,7 @@ void HeardSettings::startComingMixAnew(const PlayableSong& song, const PlayPosit
     const auto controls = song.automation().controls();
     const auto values = song.automation().valuesBefore(*position.place);
     for (std::size_t index = 0; index < controls.size(); ++index)
-        if (!std::isnan(values[index]))
+        if (!std::isnan(values[index]) && !changes[controls[index]].isFreezeByHand())
             comingMix.front().write(controls[index], {values[index]});
 }
 

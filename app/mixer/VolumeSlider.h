@@ -16,13 +16,13 @@ public:
     // How loud it is at the moment. Only for a slider that shows it.
     virtual void showLevel(float) {}
 
+    static juce::NormalisableRange<double> squareLaw();
+
 protected:
     // From 0 at the lowest amount to 1 at the highest.
     static double positionOf(double amount);
 
 private:
-    static juce::NormalisableRange<double> squareLaw();
-
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VolumeSlider)
 };
 

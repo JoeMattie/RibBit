@@ -10,7 +10,8 @@ constexpr double perSecond = WatchedCompressor::piecesPerSecond;
 bool canBeSeen(const CompressedPiece& piece)
 {
     constexpr float leastSquashed = 0.05f;
-    return inDecibels(piece.before) > SquashHistory::quietest || piece.squashed >= leastSquashed;
+    return inDecibels(std::max(piece.before, piece.after)) > SquashHistory::quietest ||
+           piece.squashed >= leastSquashed;
 }
 } // namespace
 
@@ -61,7 +62,7 @@ std::optional<SquashHistory::Loudest> SquashHistory::loudest() const
         most.after = std::max(most.after, piece.after);
     }
     const Loudest result{inDecibels(most.before), inDecibels(most.after)};
-    return result.before > quietest ? std::optional{result} : std::nullopt;
+    return std::max(result.before, result.after) > quietest ? std::optional{result} : std::nullopt;
 }
 
 } // namespace iconsequence::mixer

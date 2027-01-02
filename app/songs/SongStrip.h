@@ -29,6 +29,7 @@ struct StripState {
     std::optional<PlaceRange> group;
     std::optional<PlaceRange> looped; // What Loop repeats
     std::optional<PatternBlock> block; // The box around several patterns
+    std::optional<CellSelection> cells{};
     std::optional<OpenPatternSelection> openSelection{};
     bool staysAtSlot = false;         // The strip does not scroll along with the music then
     bool keepsPlayingSectionInView = false; // The note grid shows a copy while the strip follows the loop
@@ -41,7 +42,7 @@ struct StripState {
         return one.order == other.order && areSamePlaces(one.order, other.order) &&
                one.shownPlace == other.shownPlace && one.selectedRow == other.selectedRow &&
                one.playing == other.playing && one.group == other.group && one.looped == other.looped &&
-               one.block == other.block && one.openSelection == other.openSelection &&
+               one.block == other.block && one.cells == other.cells && one.openSelection == other.openSelection &&
                one.staysAtSlot == other.staysAtSlot &&
                one.keepsPlayingSectionInView == other.keepsPlayingSectionInView &&
                one.copyStep == other.copyStep && one.isArranged == other.isArranged &&
@@ -91,7 +92,7 @@ public:
     std::function<bool(const BoxRepeats&)> onRepeatBox;
     std::function<bool(OrderSlot, PatternId)> onChangeNumber; // The slot plays this pattern then.
     // A box that was drawn around these slots. All its columns are in the song.
-    std::function<void(const PatternBlock&)> onSelectBlock;
+    std::function<void(const CellSelection&, bool)> onSelectCells;
     // The box ends: a new one was drawn around nothing, or there was a right click on the number of a column.
     std::function<void()> onEndBlock;
     // The box was dragged by one of its patterns. Its corner goes to the target. This, too, says whether it has changed
@@ -198,6 +199,7 @@ private:
         juce::Point<float> dragStart{};    // In columns coordinates, for midpoint box selection
         juce::Point<float> dragNow{};
         PressTime pressed;
+        SelectionKeys selectionKeys{};
         bool dragsSelection = false;
         bool startedInSelectMode = false;
         bool skipsRightClick = false;
@@ -221,7 +223,8 @@ private:
         bool startsBoxDrag() const
         {
             return from.row && button == PressButton::left && source.isMouse() && !isLifted &&
-                   (startedInSelectMode || keys.asked() == CopyOfPattern::withSameNumber);
+                   (startedInSelectMode || (selectionKeys.extend && (selectionKeys.add || kind == PressKind::tap)) ||
+                    keys.asked() == CopyOfPattern::withSameNumber);
         }
         bool copiesSlot() const { return from.row && button == PressButton::right && source.isMouse(); }
         bool changesNothing() const { return to == from && !isBetween; }
@@ -277,6 +280,7 @@ private:
     void keepBoxInSong(Part& to, bool isBetween) const;
     static DropTarget cornerTarget(const PatternBlock& box, OrderSlot from, OrderSlot to, bool isBetween);
     static DropTarget boxTarget(const Press&);
+    CellSelection currentCells() const;
     void showBox();
     void lift();
     void useKeys(const juce::ModifierKeys&);

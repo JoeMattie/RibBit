@@ -1,6 +1,8 @@
 // Freeze of a reverb in a song that plays: by hand and by an automation note. What it does to the sound itself has tests
 // in synth/mix/tests/ReverbEffectTest.cpp.
 
+#include "core/edit/MoveEffect.h"
+#include "core/edit/SongCommands.h"
 #include "core/model/Racks.h"
 #include "synth/engine/tests/AutomationRig.h"
 
@@ -76,6 +78,24 @@ TEST_CASE("a hand holds a reverb just as an automation note does, wherever it st
     CHECK_FALSE(isSame(byNote, played(song, rig.recorder.frames())));
 }
 
+TEST_CASE("a live key after Stop keeps a hand Freeze even when the song had automation")
+{
+    Song song = songWithReverb(0);
+    song.patterns[0].automation[{3, 2}].changes = {{"track.1.volume", 50.0}};
+    Rig rig(song);
+    rig.play();
+    rig.run(4);
+    rig.recorder.player->stop();
+    rig.run(0.25);
+    rig.freeze(true);
+    rig.run(1);
+    REQUIRE(rig.isFrozen());
+    rig.recorder.player->sound(0, Note{.pitch = Pitch{65}}, 2);
+    rig.run(30);
+    CHECK(rig.isFrozen());
+    CHECK_FALSE(rig.recorder.player->isSilent());
+}
+
 TEST_CASE("a held reverb rings out at Stop and at the end of the song, and its button goes out")
 {
     Song song = songWithReverb(0);
@@ -120,6 +140,26 @@ TEST_CASE("a held reverb rings out at Stop and at the end of the song, and its b
     CHECK(rig.recorder.player->state() != PlayState::playing);
     rig.run(40); // 5 seconds.
     CHECK(rig.recorder.player->isSilent());
+}
+
+TEST_CASE("a jump past an earlier Freeze off keeps the more recent hand press")
+{
+    Song song = songWithReverb(0);
+    song.patterns[0].automation[{3, 2}].changes = {{freezeOfFirst, "off"}};
+    song.order.push_back(song.order.front());
+    song.order.back().identity = Identity();
+    Rig rig(song);
+    rig.play();
+    rig.run(4);
+    rig.freeze(true);
+    rig.run(1);
+    REQUIRE(rig.isFrozen());
+    rig.recorder.player->jumpTo({1, 0});
+    rig.run(1.5);
+    REQUIRE(rig.recorder.player->position().place == 1);
+    CHECK(rig.isFrozen());
+    rig.run(2);
+    CHECK_FALSE(rig.isFrozen());
 }
 
 TEST_CASE("Freeze by hand lasts over a jump, but not over a new Play")
@@ -172,6 +212,23 @@ TEST_CASE("of a hand and an automation note, the last one counts")
     CHECK(rig.isFrozen());
 }
 
+TEST_CASE("a frozen reverb lets sound in again after a rack edit loses the held sound")
+{
+    Song song = songWithReverb(0);
+    song.patterns[0].automation[{3, 2}].changes = {{freezeOfFirst, "on"}};
+    Rig rig(song);
+    rig.play();
+    rig.run(4);
+    REQUIRE(rig.isFrozen());
+    SUBCASE("bypass") { std::get<Reverb>(song.effects[0]).isOn = false; }
+    SUBCASE("move") { REQUIRE(moveEffect(0, 1).change(song).ok()); }
+    SUBCASE("remove") { REQUIRE(setEffect(0, Delay{}).change(song).ok()); }
+    rig.song = playable(song);
+    rig.run(1);
+    CHECK_FALSE(rig.isFrozen());
+    CHECK_FALSE(rig.isFrozen(1));
+}
+
 TEST_CASE("a reverb that is taken out while it is held is not held when it comes back")
 {
     const Song song = songWithReverb(0);
@@ -191,4 +248,40 @@ TEST_CASE("a reverb that is taken out while it is held is not held when it comes
     rig.song = playable(song);
     rig.run(1);
     CHECK_FALSE(rig.isFrozen());
+}
+
+TEST_CASE("a mid-column jump keeps a hand Freeze until a played off note in both mixes")
+{
+    Song song = songWithReverb(0);
+    song.order.push_back(song.order.front());
+    song.order.back().identity = Identity();
+    song.patterns[0].automation[{3, 3}].changes = {{freezeOfFirst, "off"}};
+    bool staysFrozen = true;
+    SUBCASE("the off note was skipped") {}
+    SUBCASE("another off note plays on landing")
+    {
+        song.patterns[0].automation[{3, 4}].changes = {{freezeOfFirst, "off"}};
+        staysFrozen = false;
+    }
+
+    const auto prepared = playable(song);
+    Sequencer sequencer(sampleRate);
+    std::vector<NoteEvent> events;
+    HeardSettings heard;
+    sequencer.play({0, 0});
+    sequencer.render(prepared->song(), 1, events);
+    heard.follow(*prepared);
+    heard.beginStep(*prepared, sequencer);
+    heard.freezeByHand(0, prepared->song(), false);
+    heard.follow(*prepared);
+    const auto frozen = [](const HeardSettings::Mix& mix) {
+        return std::get<HeardReverb>(mix.rack.effects[0]).isFrozen;
+    };
+    REQUIRE(frozen(heard.mix()));
+    sequencer.jumpTo({1, 4});
+    CHECK(frozen(heard.mixOfNextStep(*prepared, sequencer)) == staysFrozen);
+    sequencer.render(prepared->song(), framesInStep, events);
+    REQUIRE(sequencer.position() == PlayPosition{1, 4});
+    heard.beginStep(*prepared, sequencer);
+    CHECK(frozen(heard.mix()) == staysFrozen);
 }

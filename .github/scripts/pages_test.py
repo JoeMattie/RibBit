@@ -49,6 +49,17 @@ class PagesTest(unittest.TestCase):
             (classic / 'ui.js').write_text("import './engine.js'; import './projects.js'")
             (classic / 'engine.js').write_text(
                 "fetch('./engine.wasm'); addModule('./worklet.js'); new Worker('./renderer.js')")
+            for route in (root, classic):
+                with (route / 'index.html').open('a') as page:
+                    page.write('<link rel="manifest" href="./manifest.webmanifest">'
+                               '<link rel="apple-touch-icon" href="./ribbit-192.png">')
+                (route / 'manifest.webmanifest').write_text(
+                    '{"name":"RibBit","short_name":"RibBit","background_color":"#101317",'
+                    '"theme_color":"#101317","start_url":"./","scope":"./","display":"standalone","icons":['
+                    '{"src":"./ribbit-192.png","sizes":"192x192","type":"image/png"},'
+                    '{"src":"./ribbit-512.png","sizes":"512x512","type":"image/png"}]}')
+                for size in (192, 512):
+                    (route / f'ribbit-{size}.png').write_bytes(b'\x89PNG\r\n\x1a\n')
             digest = check_site(root, 'desktop-site')
             check_site(root, 'desktop-site', expected=digest)
             for name in ('audio-worklet.js', 'export-worker.js', 'classic/projects.js'):
@@ -57,7 +68,30 @@ class PagesTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check_site(root, 'desktop-site', expected=digest)
                 file.write_text(file.name)
+            for route in (root, classic):
+                manifest = route / 'manifest.webmanifest'
+                original = manifest.read_text()
+                for old, new in [
+                    ('./ribbit-512.png', '../ribbit-512.png'),
+                    ('./ribbit-192.png', 'https://example.org/icon.png'),
+                    ('"scope":"./"', '"scope":"/"'),
+                    ('"start_url":"./"', '"start_url":"../"'),
+                    ('"icons":', '"id":"https://example.org/","icons":'),
+                    ('512x512', '192x192'), ('standalone', 'browser'), ('{', '['),
+                ]:
+                    manifest.write_text(original.replace(old, new))
+                    with self.subTest(route=route, new=new), self.assertRaises(ValueError):
+                        check_site(root, 'desktop-site')
+                manifest.write_text(original)
+                for file in (manifest, route / 'ribbit-192.png', route / 'ribbit-512.png'):
+                    data = file.read_bytes()
+                    file.write_bytes(data + b' ')
+                    with self.assertRaises(ValueError):
+                        check_site(root, 'desktop-site', expected=digest)
+                    file.write_bytes(data)
             for name, old, new in [
+                ('index.html', './manifest.webmanifest', './ribbit-192.png'),
+                ('classic/index.html', './manifest.webmanifest', './ribbit-192.png'),
                 ('index.html', './classic/', './main.js'),
                 ('classic/index.html', '.ribweb', '.rib'),
                 ('classic/index.html', '../', './ui.js'),
@@ -65,6 +99,7 @@ class PagesTest(unittest.TestCase):
                 ('audio.js', './audio-worklet.js', './main.js'),
                 ('classic/projects.js', 'projects.js', "import('https://example.org/script.js')"),
                 ('classic/styles.css', 'styles.css', "body {background:url(/font)}"),
+                ('ribbit-512.png', 'PNG', 'bad'), ('classic/ribbit-192.png', 'PNG', 'bad'),
                 ('grid.wasm', 'asm', 'bad'), ('classic/engine.wasm', 'asm', 'bad'),
                 ('NOTICE.txt', 'NOTICE.txt', ''), ('classic/worklet.js', 'worklet.js', ''),
             ]:
@@ -81,7 +116,8 @@ class PagesTest(unittest.TestCase):
                     check_site(root, 'desktop-site')
                 extra.unlink()
             for name in ('audio-worklet.js', 'export.js', 'song.js', 'classic/engine.wasm',
-                         'THIRD-PARTY-NOTICES.txt', 'classic'):
+                         'manifest.webmanifest', 'classic/manifest.webmanifest', 'ribbit-192.png',
+                         'classic/ribbit-512.png', 'THIRD-PARTY-NOTICES.txt', 'classic'):
                 file = root / name
                 moved = file.rename(root.parent / 'moved')
                 try:

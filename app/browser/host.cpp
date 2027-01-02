@@ -147,11 +147,12 @@ extern "C" [[clang::export_name("pointer")]] void pointer(int phase, float x, fl
                                  Source::defaultPressure, Source::defaultOrientation, static_cast<int64>(ms));
 }
 
-extern "C" [[clang::export_name("wheel")]] void wheel(float x, float y, float dx, float dy, double ms, int flags)
+extern "C" [[clang::export_name("wheel")]] void wheel(float x, float y, float dx, float dy, double ms, int flags,
+                                                     int smooth)
 {
     modifiers(flags);
     canvasPeer->handleMouseWheel(MouseInputSource::InputSourceType::mouse, {x, y}, static_cast<int64>(ms),
-                                 {dx, dy, false, true, false});
+                                 {dx, dy, false, smooth != 0, false});
 }
 
 extern "C" [[clang::export_name("key")]] int key(int code, int text, int flags, int down)
