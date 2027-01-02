@@ -131,6 +131,12 @@ void EqBandFilter::follow(const HeardEqBand& asked, bool atOnce)
         const bool hadThreshold = isThresholdOn();
         const bool areOtherFilters = wanted.type != settings.type || wanted.slope != settings.slope;
         if (areOtherFilters) {
+            // Start the fade at the gain actually heard before Threshold stops acting on the band.
+            if (hadThreshold && !hasThreshold(wanted.type) && reaction < 1.0f) {
+                for (Filter& filter : filters)
+                    filter.end = filter.end.unheard().towards(filter.end, reaction);
+                reaction = 1;
+            }
             countBeforeChange = filtersInUse();
             for (Filter& filter : filters)
                 filter.beforeChange = filter.end;
