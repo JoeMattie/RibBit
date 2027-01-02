@@ -436,8 +436,12 @@ void SongDesk::show(WhichSong song)
         waitingToShow.reset(); // This choice is newer.
     if (song == songInView() || !isFreeOrSaysWhy() || inView->savesAsRunning > 0)
         return;
-    if (!isBOpen)
+    if (!isBOpen) {
         makeSongB();
+        const auto templateFile = activeDefaultTemplate();
+        if (templateFile != juce::File{})
+            return startNewSong(*songB, templateFile);
+    }
     waitingToShow.reset();
     changeSongs();
     closeUntouchedB();
@@ -468,9 +472,7 @@ void SongDesk::showWhenFree(WhichSong song)
 
 void SongDesk::makeSongB()
 {
-    const auto templateFile = activeDefaultTemplate();
-    aside = std::make_unique<SongAside>(
-        templateFile != juce::File{} ? loadStartingSong(disk, templateFile) : makeNewProject(), 0);
+    aside = std::make_unique<SongAside>(makeNewProject(), 0);
     if (songB == nullptr) {
         songB = std::make_unique<OpenSong>();
         songB->keeper = makeKeeperForB();
@@ -565,7 +567,7 @@ bool SongDesk::isFreeOrSaysWhy()
 void SongDesk::tellWhatItWaitsFor()
 {
     isHeldUp = nameAwaited.isNotEmpty();
-    if (isHeldUp && isBOpen && waitForSong.text().isNotEmpty()) {
+    if (isHeldUp && (isBOpen || readingTemplate) && waitForSong.text().isNotEmpty()) {
         ask(questions::driveDoesNotAnswer(nameAwaited, placeOf(*busyWith)),
             {[this] { waitForDrive(nameAwaited); }, [this] { openNothing(); }});
         askedToWait = questionsAsked;
@@ -600,6 +602,7 @@ void SongDesk::waitForDrive(const juce::String& fileName)
 
 void SongDesk::driveHasAnswered()
 {
+    readingTemplate = false;
     nameAwaited.clear();
     waitForSong.end();
     const auto isAboutIt = [this](const Asked& asked) { return asked.number == askedToWait; };
@@ -610,7 +613,7 @@ void SongDesk::driveHasAnswered()
 
 void SongDesk::driveTakesLong()
 {
-    if (isHeldUp && questions.empty())
+    if ((isHeldUp || readingTemplate) && questions.empty())
         tellWhatItWaitsFor();
 }
 
@@ -711,24 +714,34 @@ void SongDesk::newSong()
 {
     if (!isFreeOrSaysWhy())
         return;
-    startWith(*inView);
-    const auto templateFile = activeDefaultTemplate();
-    replaceSong(*inView,
+    startNewSong(*inView, activeDefaultTemplate());
+}
+
+void SongDesk::startNewSong(OpenSong& own, const juce::File& templateFile)
+{
+    startWith(own);
+    replaceSong(own,
                 {.name = "New song",
                  .read =
                      [this, templateFile](const GiveSong& give) {
                          if (templateFile == juce::File{})
                              return give(ReadSong{makeNewProject(), {}, {}});
-                         background.run(
+                         readingTemplate = true;
+                         waitForDrive(templateFile.getFileName());
+                         lookToOpen.ask(
                              [&usedDisk = disk, templateFile] { return loadStartingSong(usedDisk, templateFile); },
-                             [give](Song song) { give(ReadSong{std::move(song), {}, {}}); });
+                             [this, give](Song song) {
+                                 driveHasAnswered();
+                                 give(ReadSong{std::move(song), {}, {}});
+                             });
                      },
                  .couldNotRead =
-                     [this, &own = *inView](const Error& error) {
+                     [this, &own](const Error& error) {
                          return questions::couldNotOpen("New song", error,
                                                         isBOpen ? titleWithPlace(own) : juce::String{});
                      },
-                 .selectedRow = 0}); // So NEW puts a pattern to the right of the first one, and no whole column.
+                 .selectedRow = 0, // So NEW puts a pattern to the right of the first one.
+                 .comesIntoView = true});
 }
 
 void SongDesk::newFromFile(const juce::File& song, PressedIn pressedIn)

@@ -11,6 +11,8 @@
 #include "songfile/format/SongText.h"
 #include "songfile/storage/SongFile.h"
 
+#include <future>
+
 using namespace iconsequence;
 
 namespace {
@@ -311,16 +313,16 @@ TEST_CASE("Switching to Y reads the default template off the message thread")
     writeSongFile(song, customTemplateSong("Custom", "Bo", 148));
     TemplateSession session{folders, disk.folder.getChildFile("test.settings")};
     session.desk.setDefaultTemplate(song);
-    std::atomic<bool> readOnScreen = false;
-    session.spareDisk.beforeRead = [path = pathTo(song), &readOnScreen](const auto& file) -> std::optional<DiskResult> {
+    const auto readOnScreen = std::make_shared<std::atomic<bool>>(false);
+    session.spareDisk.beforeRead = [path = pathTo(song), readOnScreen](const auto& file) -> std::optional<DiskResult> {
         if (file == path && juce::MessageManager::getInstance()->isThisTheMessageThread())
-            readOnScreen = true;
+            *readOnScreen = true;
         return std::nullopt;
     };
     session.desk.show(WhichSong::b);
     REQUIRE(session.waitUntil([&] { return session.desk.songInView() == WhichSong::b; }));
     CHECK(session.app.editor.song().tempo == Tempo{148});
-    CHECK_FALSE(readOnScreen.load());
+    CHECK_FALSE(readOnScreen->load());
 }
 
 TEST_CASE("New can be cancelled while the default template drive is stalled")
@@ -331,15 +333,24 @@ TEST_CASE("New can be cancelled while the default template drive is stalled")
     writeSongFile(song, customTemplateSong("Custom", "Bo", 148));
     TemplateSession session{folders, disk.folder.getChildFile("test.settings")};
     session.desk.setDefaultTemplate(song);
-    test::HeldFile waiting{session.spareDisk, pathTo(song)};
+    std::promise<void> resume;
+    const auto entered = std::make_shared<std::atomic<bool>>(false);
+    const auto ready = resume.get_future().share();
+    session.spareDisk.beforeRead = [path = pathTo(song), entered, ready](const auto& file) -> std::optional<DiskResult> {
+        if (file == path) {
+            *entered = true;
+            ready.wait();
+        }
+        return std::nullopt;
+    };
     session.desk.newSong();
-    REQUIRE(session.waitUntil([&] { return waiting.isHeld(); }));
+    REQUIRE(session.waitUntil([&] { return entered->load(); }));
     REQUIRE(session.waitUntil([&] { return session.desk.question() != nullptr; }));
     REQUIRE(session.desk.question()->answers.at(1).label == "Do not open");
     session.desk.answer(1, session.desk.questionNumber());
     CHECK(session.desk.canChangeSongs());
     CHECK(session.app.editor.song().tempo == Tempo{120});
-    waiting.letGo();
+    resume.set_value();
 }
 
 TEST_CASE("first run ships _template.rib without overwriting user edits")
