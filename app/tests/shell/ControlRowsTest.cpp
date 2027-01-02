@@ -1779,6 +1779,51 @@ TEST_CASE("Group beside Play still selects the columns that Loop repeats")
     CHECK(rig.workspace.loopedPlaces() == PlaceRange{0, 1});
 }
 
+TEST_CASE("Rotate needs width in the active box, not the gap between selected cells")
+{
+    RowsPage rig;
+    rig.openTwoColumns();
+    rig.addPlace(2, patternWithNumber(0));
+    auto& rotate = find(rig.page, "Rotate");
+    auto& strip = find<juce::Component>(rig.page, "Song");
+    rig.clickAt(strip, {42, 22});
+    rig.window.changeKeys(juce::ModifierKeys::commandModifier);
+    rig.clickAt(strip, {120, 22});
+    rig.window.changeKeys(0);
+    CHECK_FALSE(rotate.isEnabled());
+
+    rig.clickSlot({1, 4});
+    rig.window.changeKeys(juce::ModifierKeys::commandModifier);
+    rig.clickSlot({1, 6});
+    REQUIRE(rig.workspace.selectedCells().hasGaps());
+    CHECK_FALSE(rotate.isEnabled());
+}
+
+TEST_CASE("Rotate on a pattern box leaves both step arrows free to navigate with one note step")
+{
+    for (const int start : {0, 1}) {
+        RowsPage rig;
+        rig.openTwoColumns();
+        rig.put(1, 4, noteWith(60));
+        auto& strip = find<juce::Component>(rig.page, "Song");
+        rig.clickAt(strip, {start == 0 ? 42.0f : 81.0f, 22});
+        rig.window.changeKeys(juce::ModifierKeys::shiftModifier);
+        rig.window.pressAt(strip, {38, 22}, rig.time += 1000);
+        rig.window.dragTo(strip, {86, 22}, rig.time += 100);
+        rig.window.releaseAt(strip, {86, 22}, rig.time += 100);
+        rig.window.changeKeys(0);
+        deliverMessages();
+        REQUIRE(rig.workspace.shownPlace() == start);
+        REQUIRE(rig.workspace.selection().steps == 1);
+        rig.clickButton("Rotate");
+        REQUIRE(find(rig.page, "Rotate").getToggleState());
+        const auto before = rig.app.editor.snapshot();
+        rig.clickButton(start == 0 ? "Step forward" : "Step back");
+        CHECK(rig.workspace.shownPlace() == 1 - start);
+        CHECK(rig.app.editor.snapshot() == before);
+    }
+}
+
 TEST_CASE("Rotate waits for a modified click before changing cluster membership")
 {
     for (const auto key : {juce::ModifierKeys::ctrlModifier, juce::ModifierKeys::commandModifier})

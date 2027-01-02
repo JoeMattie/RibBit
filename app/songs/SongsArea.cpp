@@ -388,7 +388,7 @@ void SongsArea::refreshButtons()
     for (const auto& [action, button] : actionButtons)
         button->allowUnless(workspace.isHalfDone() ? finishFirst : arranger.whyNot(action));
     const auto cells = arranger.selectedCells();
-    const bool couldRotate = std::exchange(rotationAvailable, cells && cells->bounds().getWidth() > 1);
+    const bool couldRotate = std::exchange(rotationAvailable, cells && cells->activeBox().getWidth() > 1);
     if (onShelfButtonsChanged &&
         (couldRaise != numberUp.isEnabled() || couldLower != numberDown.isEnabled() || couldRotate != rotationAvailable))
         onShelfButtonsChanged();

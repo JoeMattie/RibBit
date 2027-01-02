@@ -1095,7 +1095,8 @@ void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
     } else if (done.from.row && (done.selectionKeys.extend || done.selectionKeys.add)) {
         if (done.from.place < count()) {
             auto cells = currentCells();
-            cells.click({done.from.place, *done.from.row}, done.selectionKeys.extend, done.selectionKeys.add);
+            cells.click({done.from.place, *done.from.row}, done.selectionKeys.extend, done.selectionKeys.add,
+                        done.selectionKeys.rotateMode);
             onSelectCells(cells, false);
         }
     } else if (done.kind == PressKind::secondPress && !canBeDragged(done.from)) {

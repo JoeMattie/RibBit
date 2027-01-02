@@ -207,7 +207,8 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
     case PressKind::tap:
         if (done.selectionKeys.extend || done.selectionKeys.add) {
             auto cells = workspace.selectedCells();
-            cells.click({done.from.step, done.from.track}, done.selectionKeys.extend, done.selectionKeys.add);
+            cells.click({done.from.step, done.from.track}, done.selectionKeys.extend, done.selectionKeys.add,
+                        done.selectionKeys.rotateMode);
             workspace.selectCells(cells);
             break;
         }

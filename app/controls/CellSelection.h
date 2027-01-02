@@ -42,7 +42,7 @@ public:
     Box activeBox() const { return active; }
     bool hasGaps() const { return active != bounds(); }
 
-    void click(Cell cell, bool extend, bool add)
+    void click(Cell cell, bool extend, bool add, bool rotating = false)
     {
         if (extend) {
             const auto span = Box{anchor.x, anchor.y, 1, 1}.getUnion({cell.x, cell.y, 1, 1});
@@ -50,11 +50,18 @@ public:
             return;
         }
         const Box one{cell.x, cell.y, 1, 1};
-        if (!boxes.containsPoint(cell) || bounds() == one)
-            return select(one, cell, add);
+        // Toggling an isolated cell during Rotate keeps the box that can still rotate.
+        const bool keepBox = rotating && add && !active.contains(cell);
         anchor = cell;
-        boxes.subtract(one);
-        active = boxes.getRectangle(0);
+        if (!boxes.containsPoint(cell) || bounds() == one) {
+            if (!keepBox)
+                return select(one, cell, add);
+            boxes.add(one);
+        } else {
+            boxes.subtract(one);
+            if (!keepBox)
+                active = boxes.getRectangle(0);
+        }
         consolidate();
     }
 

@@ -191,7 +191,7 @@ void LeftShelf::connectStepButton(ToolButton& button, int steps, Press& press)
             workspace.letGo(std::exchange(press, Press::none));
     };
     button.onClick = [this, steps, &press] {
-        if (rotate.getToggleState()) {
+        if (rotate.getToggleState() && workspace.selection().steps > 1) {
             if (!workspace.isDragging())
                 workspace.rotate(steps);
             return;
@@ -243,7 +243,7 @@ void LeftShelf::refresh()
     refreshStopNote(showsNotes);
     stopNote.setEnabled(canEdit);
     const bool patternBox = targetsPatterns && canRotatePatterns && canRotatePatterns();
-    const bool canRotate = canEdit && (workspace.selectedCells().bounds().getWidth() > 1 || patternBox);
+    const bool canRotate = canEdit && (workspace.selection().steps > 1 || patternBox);
     rotate.setEnabled(canRotate);
     if (!canRotate)
         rotate.setOn(false);
