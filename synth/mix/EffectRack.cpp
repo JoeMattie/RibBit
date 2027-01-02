@@ -694,6 +694,8 @@ void EffectRack::letCopiesThrough(StereoBlock sound,
     Place& place = places[number];
     CopiesOfTracks& copies = place.copies;
     Sidechains busSidechains = sidechains;
+    if (std::holds_alternative<HeardDistortion>(place.effect))
+        busSidechains.framesLate += copies.waitingToGoIn.targetFrames();
     busSidechains.notes.velocity.fill(0);
     busSidechains.notes.pitch.fill(0);
     busSidechains.notes.pitchVelocity.fill(0);
