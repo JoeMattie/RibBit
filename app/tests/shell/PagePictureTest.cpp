@@ -1292,7 +1292,7 @@ TEST_CASE("the picker header keeps its controls in reach and shows the changed s
         const auto face = close.createComponentSnapshot(close.getLocalBounds());
         CHECK(face.getPixelAt(close.getWidth() / 2, 0) == look::colour::ribbitRed);
         auto& confirm = buttonThatSays(page, "Set Instrument");
-        CHECK(confirm.getY() > buttonThatSays(page, "New folder").getBottom());
+        CHECK(confirm.getBottom() < buttonThatSays(page, "New folder").getY());
         for (auto* group : {&row, confirm.getParentComponent()}) {
             for (auto* child : group->getChildren()) {
                 if (!child->isVisible())

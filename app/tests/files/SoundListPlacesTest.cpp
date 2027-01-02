@@ -43,7 +43,7 @@ struct ListPage : test::QuickPage {
         return page.getLocalArea(&button, button.getLocalBounds());
     }
 
-    juce::Point<int> lineAboveEdit()
+    juce::Point<int> heading()
     {
         auto* line = partOf<juce::Label>(*inList("Edit").getParentComponent());
         REQUIRE(line != nullptr);
@@ -83,13 +83,17 @@ TEST_CASE("the list of sounds has the folders on the left, the sounds beside the
             CHECK(rig.page.getLocalBounds().contains(button));
         }
 
-        CHECK(std::abs(edit.getY() - folder.getY()) <= 1); // In line with the first row of the lists.
+        CHECK(std::abs(set.getY() - folder.getY()) <= 1); // In line with the first row of the lists.
         CHECK(newFolder.getY() == edit.getY());
         CHECK(newFolder.getX() > edit.getRight());
-        CHECK(set.getY() > newFolder.getBottom());
+        CHECK(edit.getY() > set.getBottom());
         CHECK(set.getX() == edit.getX());
         CHECK(set.getRight() == newFolder.getRight());
-        CHECK(rename.getY() > set.getBottom());
+        CHECK(rename.getY() > edit.getBottom());
+        CHECK(edit.getBottom() == newFolder.getBottom());
+        CHECK(rename.getBottom() == remove.getBottom());
+        CHECK(edit.getRight() == rename.getRight());
+        CHECK(newFolder.getX() == remove.getX());
         CHECK(remove.getY() == rename.getY());
         CHECK(remove.getX() > rename.getRight());
         CHECK(rename.getX() == edit.getX());
@@ -97,28 +101,38 @@ TEST_CASE("the list of sounds has the folders on the left, the sounds beside the
     }
 }
 
-TEST_CASE("the factory sound picker lines up its three actions with the preset rows")
+TEST_CASE("the sound picker keeps Set Instrument on the first row across folders")
 {
     for (const auto size : sizes) {
         CAPTURE(size.x);
         ListPage rig{size};
+        const auto set = rig.areaOf("Set Instrument");
+        const auto editRow = rig.areaOf("Edit").getUnion(rig.areaOf("New folder"));
+        const auto bottomRow = rig.areaOf("Rename").getUnion(rig.areaOf("Delete"));
+        rig.clickInList("This song");
+        REQUIRE(rig.inList("This song").getToggleState());
+        CHECK(rig.areaOf("Set Instrument") == set);
         rig.clickInList("Kick");
+        REQUIRE(rig.inList("Soft Pillow").isShowing());
+        CHECK(rig.areaOf("Set Instrument") == set);
         rig.clickInList("Soft Pillow");
         REQUIRE(rig.inList("Soft Pillow").getToggleState());
-        const auto edit = rig.areaOf("Edit");
+        CHECK(rig.areaOf("Set Instrument") == set);
+        CHECK(rig.areaOf("Edit") == editRow);
+        CHECK(rig.areaOf("New folder") == bottomRow);
         const auto custom = rig.areaOf("Custom");
         CHECK(rig.inList("Set Instrument").getWidth() < ButtonShelf::sideWidth);
         CHECK(rig.inList("Custom").getWidth() > 74);
         CHECK(rig.inList("Soft Pillow").getWidth() > 101);
-        CHECK(rig.areaOf("Soft Pillow").getY() == edit.getY());
-        CHECK(rig.areaOf("Soft Pillow").getHeight() == edit.getHeight());
-        CHECK(custom.getRight() < edit.getX());
+        CHECK(rig.areaOf("Soft Pillow").getY() == set.getY());
+        CHECK(rig.areaOf("Soft Pillow").getHeight() == set.getHeight());
+        CHECK(custom.getRight() < set.getX());
         for (const auto& [action, mode] :
-             {std::pair{"Edit", "Custom"}, {"New folder", "Sound"}, {"Set Instrument", "A-Z"}}) {
+             {std::pair{"Set Instrument", "Custom"}, {"Edit", "Sound"}, {"New folder", "A-Z"}}) {
             const auto button = rig.areaOf(action);
             const auto sort = rig.areaOf(mode);
-            CHECK(button.getX() == edit.getX());
-            CHECK(button.getWidth() == edit.getWidth());
+            CHECK(button.getX() == set.getX());
+            CHECK(button.getWidth() == set.getWidth());
             CHECK(button.getY() == sort.getY());
             CHECK(button.getBottom() == sort.getBottom());
             CHECK(rig.inList(action).getHeight() >= look::size::touchTarget);
@@ -164,7 +178,7 @@ TEST_CASE("Tab goes through the folders, then the sounds, then the buttons besid
             rig.type(juce::KeyPress{juce::KeyPress::tabKey});
         }
         CHECK(way.joinIntoString(", ") == "This song, Kick, Snare, Hat, Crash, Bass, Lead, Pad, Arp, Custom 1, "
-                                          "Low, My Bass, Edit, New folder, Set Instrument, Rename, Delete");
+                                          "Low, My Bass, Set Instrument, Edit, New folder, Rename, Delete");
     }
 }
 
@@ -209,7 +223,7 @@ TEST_CASE("Tab and Shift+Tab bring sound folders into view without opening them 
     }
 }
 
-TEST_CASE("a click on Edit or the line above it leads from the list to the controls")
+TEST_CASE("a click on Edit or the heading leads from the list to the controls")
 {
     for (const auto size : sizes) {
         CAPTURE(size.x);
@@ -217,7 +231,7 @@ TEST_CASE("a click on Edit or the line above it leads from the list to the contr
         const auto edit = rig.areaOf("Edit");
         REQUIRE(edit.getHeight() > 30);
         const auto middle = edit.getCentre();
-        for (const auto place : {rig.lineAboveEdit(), middle.withY(edit.getY() + 1), middle,
+        for (const auto place : {rig.heading(), middle.withY(edit.getY() + 1), middle,
                                  middle.withY(edit.getBottom() - 2)}) {
             CAPTURE(place.y);
             REQUIRE(rig.isListOpen());
@@ -229,10 +243,10 @@ TEST_CASE("a click on Edit or the line above it leads from the list to the contr
     }
 }
 
-TEST_CASE("the line above Edit does nothing while Edit is not there")
+TEST_CASE("the heading does nothing while Edit is not there")
 {
     ListPage rig{sizes.front()};
-    const auto top = rig.lineAboveEdit();
+    const auto top = rig.heading();
     rig.click(rig.placeOf(rig.button("Save as")));
     REQUIRE_FALSE(rig.inList("Edit").isVisible());
     rig.click(top);
