@@ -76,13 +76,6 @@ void WaveDrawing::cancel()
     const bool isOutOfView = isWaiting() && hasWave();
     const auto drawing = *std::exchange(begun, std::nullopt);
     takeBackStrokes(drawing);
-    // Something else was changed between two strokes, and that stays.
-    if (const auto wave = instrument.waveOf(drawing.place); wave && isDrawing(*wave, drawing)) {
-        const auto step = editor.undoStepNumber();
-        instrument.restoreWave(drawing.place, drawing.before);
-        if (step && workspace.isArmed())
-            editor.foldCancellationInto(*step, drawing.strokes);
-    }
     onBeginOrEnd();
     if (isOutOfView)
         workspace.say("The wave that you were drawing is gone, because it had no name yet.");
@@ -90,16 +83,18 @@ void WaveDrawing::cancel()
 
 void WaveDrawing::takeBackStrokes(const Begun& drawing)
 {
-    if (workspace.hasOpenTake()) // Undo would end the recording.
-        return;
-    workspace.holdTogether(); // Or else Undo writes a note that waits for its chord, and takes that back.
-    while (const auto step = editor.undoStepNumber()) {
-        if (std::ranges::find(drawing.strokes, *step) == drawing.strokes.end())
-            return;
-        workspace.undo();
-        if (editor.undoStepNumber() == step)
-            return;
+    if (!workspace.hasOpenTake()) { // Undo would end the recording.
+        workspace.holdTogether(); // Or else Undo writes a note that waits for its chord, and takes that back.
+        while (const auto step = editor.undoStepNumber()) {
+            if (std::ranges::find(drawing.strokes, *step) == drawing.strokes.end())
+                break;
+            workspace.undo();
+            if (editor.undoStepNumber() == step)
+                break;
+        }
     }
+    if (const auto wave = instrument.waveOf(drawing.place); wave && isDrawing(*wave, drawing))
+        instrument.restoreWave(drawing.place, drawing.before, drawing.strokes);
 }
 
 void WaveDrawing::followSong()
