@@ -127,7 +127,7 @@ void Amps::letThrough(Stretch& stretch, std::span<const AmpPair> knobs, const Am
             std::span(stretch.inside).subspan(start, most), room, rates.framesOfRest, [&](std::size_t lane) {
                 cleanRate.forget(lane);
                 for (Amplifier& amplifier : amplifiers)
-                    amplifier.startAnew(lane, first);
+                    amplifier.startAnew(lane, first, stretch.inside[start][lane] != 0);
             });
         const std::span<const Lanes> heard = std::span(room).first(frames);
         std::array<Lanes, mostFrames> roomClean;
@@ -230,16 +230,19 @@ void Amps::Amplifier::follow(const AmpPair& knobs)
         startAnew(lane, knobs);
 }
 
-void Amps::Amplifier::startAnew(std::size_t lane, const AmpPair& knobs)
+void Amps::Amplifier::startAnew(std::size_t lane, const AmpPair& knobs, bool keepPeak)
 {
     higherRate.forget(lane);
     speaker.forget(lane);
     mic.forget(lane);
     for (Lanes* each :
-        {&loudest, &state.low, &state.first.rounded, &state.coupled, &state.second.rounded, &state.bass,
+        {&state.low, &state.first.rounded, &state.coupled, &state.second.rounded, &state.bass,
             &state.belowTreble, &state.midAndLower, &state.belowMid, &state.sweetAndLower, &state.belowSweet})
         (*each)[lane] = 0;
-    held[lane] = 0;
+    if (!keepPeak) {
+        loudest[lane] = 0;
+        held[lane] = 0;
+    }
     state.first.bend.startAt(lane, knobs.knobs[place].firstBias);
     state.second.bend.startAt(lane, designOf(knobs.voicings[place].model).secondBias);
     state.third.startAt(lane, 0);
@@ -326,6 +329,25 @@ void Amps::Amplifier::glow(std::span<Lanes> moments, std::span<const AmpPair> kn
         }
     }
     state = now;
+}
+
+void Amps::skipSilence(std::size_t frames, const AmpRates& rates)
+{
+    for (Amplifier& amplifier : amplifiers)
+        amplifier.skipSilence(frames, rates);
+}
+
+// The peak outlasts the speaker. By the time a row rests, its hold has ended.
+void Amps::Amplifier::skipSilence(std::size_t frames, const AmpRates& rates)
+{
+    for (float& peak : loudest) {
+        if (peak == 0)
+            continue;
+        for (std::size_t frame = 0; frame < frames; ++frame)
+            peak -= rates.calming * peak;
+        if (peak < 1e-6f)
+            peak = 0;
+    }
 }
 
 bool Amps::isSilent(const AmpRates& rates) const

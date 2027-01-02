@@ -212,8 +212,11 @@ private:
         bool isNeeded = !rows[row].isSilent(allRates);
         for (std::size_t track = firstTrack; track < firstTrack + tracksInRow; ++track)
             isNeeded = isNeeded || (stretch.ways[track].isUsed && hasSound(stretch.tracks[track]));
-        if (!isNeeded)
-            return; // Silence would come out.
+        if (!isNeeded) {
+            if constexpr (requires(Row& r) { r.skipSilence(stretch.frames, allRates); })
+                rows[row].skipSilence(stretch.frames, allRates);
+            return;
+        }
 
         typename Row::Stretch lanes;
         for (std::size_t n = 0; n < tracksInRow; ++n) {
