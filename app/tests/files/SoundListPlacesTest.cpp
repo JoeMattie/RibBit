@@ -94,6 +94,29 @@ TEST_CASE("the list of sounds has the folders on the left, the sounds beside the
     }
 }
 
+TEST_CASE("Set Instrument leaves a New folder draft in place until the name is finished")
+{
+    for (const auto size : sizes) {
+        CAPTURE(size.x);
+        ListPage rig{size};
+        const auto set = rig.placeOf(rig.inList("Set Instrument"));
+        rig.clickInList("New folder");
+        auto* field = dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent());
+        REQUIRE(field != nullptr);
+        rig.type("Kicks");
+        REQUIRE(field->getText() == "Kicks");
+        CHECK_FALSE(rig.inList("Set Instrument").isEnabled());
+        rig.click(set);
+        REQUIRE(rig.isListOpen());
+        REQUIRE(field->isShowing());
+        CHECK(field->getText() == "Kicks");
+        rig.click(rig.placeOf(rig.button("Cancel")));
+        REQUIRE(rig.inList("Set Instrument").isEnabled());
+        rig.clickInList("Set Instrument");
+        CHECK(rig.panel().isEmpty());
+    }
+}
+
 TEST_CASE("Tab goes through the folders, then the sounds, then the buttons beside them")
 {
     for (const auto size : sizes) {
