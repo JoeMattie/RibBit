@@ -905,16 +905,7 @@ OpenInstrument::Setting OpenInstrument::settingAt(const ControlInfo& info, doubl
         const auto& chosen = choices[std::min(static_cast<size_t>(drawn), choices.size() - 1)];
         return {std::string{drawnWaveform}, DrawnWave{chosen.name, *chosen.points}};
     }
-    const auto* drawn = before.drawnWave ? std::get_if<DrawnWave>(&*before.drawnWave) : nullptr;
-    const auto isLeft = goesIntoNote(info) || drawn == nullptr || !isInListOrDeleted(*drawn);
-    return {toStore(info, place), isLeft ? before.drawnWave : std::nullopt};
-}
-
-bool OpenInstrument::isInListOrDeleted(const DrawnWave& wave) const
-{
-    const auto choices = drawnChoices();
-    return std::ranges::find(deletedWaves, wave) != deletedWaves.end()
-        || std::ranges::any_of(choices, [&](const auto& choice) { return choice.number > 0 && choice.isSameAs(wave); });
+    return {toStore(info, place), before.drawnWave};
 }
 
 std::optional<OwnPresetNumber> OpenInstrument::ownWaveHere() const
@@ -946,12 +937,9 @@ Status OpenInstrument::deleteWave(OwnPresetNumber number)
     for (const auto& entry : allWaves.all()) {
         if (!entry.isOwn() || entry.id != SoundId{number})
             continue;
-        const DrawnWave wave{entry.sound->name, drawnWaveIn(entry.sound->controls)->points};
         const auto removed = allPresets.own().remove(entry.ownId());
-        if (removed) {
-            deletedWaves.push_back(wave);
+        if (removed)
             allPresets.own().changes.sendChangeMessage(); // The song stays as it is, so nothing else tells the page.
-        }
         return removed;
     }
     return Error{ErrorKind::refused, "That wave is not there any more."};

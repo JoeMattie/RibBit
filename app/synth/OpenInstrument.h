@@ -310,7 +310,6 @@ private:
     std::vector<DrawnChoice> drawnChoices() const;
     std::optional<int> placeOf(const DrawnWave&) const;
     double placeOf(const ControlInfo&, double stored) const;
-    bool isInListOrDeleted(const DrawnWave&) const;
     struct PitchOfNote {
         std::optional<int> semitones; // Nothing for one that is off.
     };
@@ -418,7 +417,6 @@ private:
     const SoundRules soundRules;
     PresetList& allPresets;
     const PresetList allWaves;
-    std::vector<DrawnWave> deletedWaves; // Since the app started.
     std::map<Link, Origin> origins;
     // What each instrument came from or was saved as: how it was when this class first saw it, such as when its song
     // was opened or somebody chose the sound, and then each time that somebody saved it.
