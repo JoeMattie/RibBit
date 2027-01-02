@@ -228,6 +228,7 @@ TEST_CASE("stutter screen follows the captured right channel, repeat, Reverse, C
     SUBCASE("forward") {}
     SUBCASE("reverse") { settings.reverse = true; }
     SUBCASE("slow") { settings.slowDown = StutterSlow{100}; }
+    SUBCASE("fade to silence") { settings.fade = StutterFade{-100}; }
     SUBCASE("no send") { amounts[0].now = 0; }
     effect.follow(asHeard(settings), amounts, 1024);
     Sound left(1024), right(1024);
@@ -260,6 +261,13 @@ TEST_CASE("stutter screen follows the captured right channel, repeat, Reverse, C
         for (int i = 0; i < 4; ++i)
             effect.letThrough(tracks, here);
         CHECK(effect.picture() == first);
+        if (settings.fade == StutterFade{-100}) {
+            tracks[0] = {left, right};
+            for (int n = 0; n < 4; ++n)
+                effect.letThrough(tracks, here);
+            CHECK(tracks[0].loudest() == 0);
+            CHECK_FALSE(effect.picture());
+        }
     }
     effect.end();
     CHECK_FALSE(effect.picture());
