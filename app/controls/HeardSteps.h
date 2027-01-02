@@ -4,11 +4,29 @@
 #include "core/edit/Take.h"
 #include "synth/engine/LiveEngine.h"
 
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <vector>
 
 namespace iconsequence {
+
+enum class RecSnap { four, three, two, one, half, third, quarter, eighth };
+
+struct SnapInterval {
+    const char* label;
+    int steps;
+    int divisions;
+};
+
+inline constexpr std::array snapIntervals{
+    SnapInterval{"4", 4, 1}, SnapInterval{"3", 3, 1}, SnapInterval{"2", 2, 1}, SnapInterval{"1", 1, 1},
+    SnapInterval{"1/2", 1, 2}, SnapInterval{"1/3", 1, 3}, SnapInterval{"1/4", 1, 4}, SnapInterval{"1/8", 1, 8}};
+
+struct RecordedStart {
+    std::uint32_t visit;
+    NoteOffset offset{};
+};
 
 /// For live recording: which step is heard at a moment, going by when the steps begin in the sound.
 class HeardSteps {
@@ -29,9 +47,7 @@ public:
     /// heard yet.
     const std::deque<Step>& steps() const { return latest; }
 
-    /// The visit to which something belongs that somebody does at this time: the one that is heard then or the next
-    /// one, whichever starts nearer. Exactly halfway, it is the next one.
-    std::uint32_t nearestTo(Time, double delaySeconds) const;
+    RecordedStart nearestTo(Time, double delaySeconds, RecSnap, const Song&, PlayDirection) const;
 
 private:
     void add(const StepCrossing&, const std::vector<Column>& order);

@@ -1,3 +1,4 @@
+#include "PageWithButtons.h"
 #include "../Messages.h"
 #include "../midi/PretendKeyboards.h"
 #include "../controls/Rig.h"
@@ -1495,5 +1496,48 @@ TEST_CASE("pictures of Edit off and on in both grids")
             }
             click(page, "Switch grid focus");
         }
+    }
+}
+
+TEST_CASE("Rec Snap pulls out beside the piano and accepts a drag or a keyboard choice")
+{
+    for (const int width : {1280, 960}) {
+        CAPTURE(width);
+        PageWithButtons rig;
+        rig.window.setSize(width, width * 5 / 8);
+        rig.page.setSize(width, width * 5 / 8);
+        auto& snap = find(rig.page, "Rec Snap");
+        const auto bounds = [&](juce::Component& c) { return rig.page.getLocalArea(&c, c.getLocalBounds()); };
+        const auto centre = [](juce::Component& c) { return c.getLocalBounds().toFloat().getCentre(); };
+        rig.window.pressAt(snap, centre(snap), rig.time += 1000);
+        auto& third = find(rig.page, "Snap 1/3");
+        REQUIRE(third.isShowing());
+        for (const auto* name : {"Octave down", "Octave up", "Pads"}) {
+            const auto other = bounds(find(rig.page, name));
+            CHECK_FALSE(other.intersects(bounds(snap)));
+            CHECK_FALSE(other.intersects(bounds(*third.getParentComponent())));
+        }
+        rig.window.dragTo(third, centre(third), rig.time += 100);
+        CHECK(third.getToggleState());
+        CHECK(rig.workspace.recSnap() == RecSnap::one);
+        keepToLookAt(rig.page, "rec-snap-" + juce::String(width));
+        rig.window.releaseAt(third, centre(third), rig.time += 100);
+        CHECK_FALSE(third.isShowing());
+        CHECK(rig.workspace.recSnap() == RecSnap::third);
+        rig.clickButton("Rec Snap");
+        REQUIRE(third.isShowing());
+        rig.type(juce::KeyPress::rightKey);
+        rig.type(juce::KeyPress::escapeKey);
+        CHECK_FALSE(third.isShowing());
+        CHECK(rig.workspace.recSnap() == RecSnap::third);
+        rig.clickButton("Rec Snap");
+        rig.type(juce::KeyPress::leftKey);
+        rig.type(juce::KeyPress::returnKey);
+        CHECK_FALSE(third.isShowing());
+        CHECK(rig.workspace.recSnap() == RecSnap::half);
+        rig.clickButton("Rec Snap");
+        rig.clickButton("Snap 4");
+        CHECK_FALSE(third.isShowing());
+        CHECK(rig.workspace.recSnap() == RecSnap::four);
     }
 }

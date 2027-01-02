@@ -43,13 +43,14 @@ std::vector<RecordedKeys::Key> RecordedKeys::waiting() const
     return found;
 }
 
-void RecordedKeys::add(Press press, Pitch pitch, std::uint32_t visit, int trackOfCursor)
+void RecordedKeys::add(Press press, Pitch pitch, RecordedStart start, int trackOfCursor)
 {
     const bool beginsChord = !isAnyHeld();
-    const bool beginsNote = beginsChord || visitOfNewest() != visit;
+    const bool beginsNote = beginsChord || keys.back().visit != start.visit;
     if (beginsChord)
         cursorTrack = trackOfCursor;
-    keys.push_back({.press = press, .pitch = pitch, .visit = visit, .beginsNote = beginsNote});
+    keys.push_back({.press = press, .pitch = pitch, .visit = start.visit,
+                    .offset = start.offset, .beginsNote = beginsNote});
 }
 
 void RecordedKeys::placeTogether(Press press, int track)

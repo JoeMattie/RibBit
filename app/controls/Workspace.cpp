@@ -1253,12 +1253,12 @@ void Workspace::recordPad(const WaitingKeys::Key& key, int track, WaitingKeys::T
     tellTakeOfSteps();
     const bool together = recorded.isAnyHeld() && waitingKeys.isTogetherWithLast(when);
     waitingKeys.pressTime(when);
-    const auto visit = together ? recorded.visitOfNewest() : visitAt(when);
-    if (!editor.song().trackLock && recorded.hasNoteOn(track, visit)) {
-        const auto taken = [&](int candidate) { return recorded.hasNoteOn(candidate, visit); };
+    const auto start = startAt(when, together);
+    if (!editor.song().trackLock && recorded.hasNoteOn(track, start.visit)) {
+        const auto taken = [&](int candidate) { return recorded.hasNoteOn(candidate, start.visit); };
         track = heldKeys.trackFor(std::nullopt, cursorPosition.track, Press::none, taken).value_or(track);
     }
-    recorded.add(key.press, key.note.pitch, visit, cursorPosition.track);
+    recorded.add(key.press, key.note.pitch, start, cursorPosition.track);
     recorded.placeOnTrack(key.press, track);
     sound(key, track);
     take->wipeOn(recorded.tracksOfChord({}));
@@ -1491,7 +1491,9 @@ void Workspace::recordInArp(const WaitingKeys::Key& key)
         arpKeys.goOnFrom(note);
     tellTakeOfSteps();
     take->wipeOn({arpTrack});
-    if (take->press(arpTrack, noteOfKeys(arpKeys.firstNote(), arpKeys.pitches()), own.visit))
+    auto chordNote = noteOfKeys(arpKeys.firstNote(), arpKeys.pitches());
+    chordNote.offset = own.offset;
+    if (take->press(arpTrack, chordNote, own.visit))
         recorded.placeTogether(key.press, arpTrack);
     else
         recorded.forget(key.press);
@@ -2072,9 +2074,16 @@ void Workspace::goOnWiping()
     silenceWhatIsWiped();
 }
 
+RecordedStart Workspace::startAt(LiveEngine::Clock::time_point when, bool together) const
+{
+    if (together)
+        return recorded.newestStart();
+    return heardSteps.nearestTo(when, heard.delaySeconds(), snap, editor.song(), direction());
+}
+
 std::uint32_t Workspace::visitAt(LiveEngine::Clock::time_point when) const
 {
-    return heardSteps.nearestTo(when, heard.delaySeconds());
+    return heardSteps.nearestTo(when, heard.delaySeconds(), RecSnap::one, editor.song(), direction()).visit;
 }
 
 void Workspace::letGoInRecording(Press press, LiveEngine::Clock::time_point when)
@@ -2166,7 +2175,7 @@ Press Workspace::pressToRecord(const Note& note, Press slidFrom, LiveEngine::Clo
     const bool isTogether = !hasSlid && areOthersHeld && waitingKeys.isTogetherWithLast(when);
 
     WaitingKeys::Key key{.press = held.newPress(), .note = note};
-    recorded.add(key.press, note.pitch, isTogether ? recorded.visitOfNewest() : visitAt(when), cursorTrack);
+    recorded.add(key.press, note.pitch, startAt(when, isTogether), cursorTrack);
     if (keysAreArp) {
         pressToRecordInArp(key, slidFrom, !hasSlid && waitsInRecording(key, when, areOthersHeld), areOthersHeld);
         return key.press;
@@ -2237,7 +2246,9 @@ void Workspace::writeRecorded(const WaitingKeys::Key& key, int track)
     if (!recorded.find(key.press))
         return; // The same pitch came twice.
     const auto own = *recorded.find(key.press);
-    if (!take->press(track, key.note, own.visit))
+    auto note = key.note;
+    note.offset = own.offset;
+    if (!take->press(track, note, own.visit))
         return recorded.forget(key.press);
     if (key.isDown && !heldKeys.trackOf(key.press))
         if (const auto freeTrack = trackWhileWaiting(key.note.pitch))
