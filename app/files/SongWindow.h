@@ -129,8 +129,7 @@ private:
     SongGallery gallery; // In the same place. One of the two shows.
     juce::TextButton newFromFile{"New from File"};
     juce::TextButton setDefault{"Set Default"};
-    juce::Rectangle<int> defaultNoteBounds;
-    juce::String defaultNoteText;
+    juce::Label defaultNote{"Default template", {}};
     juce::TextButton open{"Open"};
     juce::TextButton cancel{"Cancel"};
     juce::Rectangle<int> notePlace; // Beside Cancel, for these three.
