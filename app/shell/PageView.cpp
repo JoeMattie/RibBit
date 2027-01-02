@@ -316,11 +316,13 @@ public:
         commands.removeFromLeft(6);
         place(controls, commands);
         place(edits, commands);
-        const auto& patterns = edits.getChildren();
+        const auto patterns = songs.editButtons();
         switchGrid.onClick = [this] { targetPatterns(!editingPatterns); };
         controls.placeFooter({notes.toStart, notes.clear, notes.clone, notes.cloneToTheRight,
                               selection.select, selection.rotate, playback.halfSpeed, playback.reverse},
-                             {patterns.begin(), patterns.end()});
+                             {patterns.addNew, patterns.clone, patterns.repeat, patterns.remove, patterns.copy,
+                              patterns.pasteClones, patterns.pasteRepeats},
+                             [this] { refreshHotkeys(); });
         addMouseListener(&wheel, true);
         songs.addMouseListener(this, true);
         songs.groupButton().addMouseListener(this, false);
