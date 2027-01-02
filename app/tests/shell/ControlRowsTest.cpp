@@ -2331,6 +2331,12 @@ TEST_CASE_FIXTURE(RowsPage, "Automation graph follows recording at the heard ste
     clickButton("Automation");
     clickButton("Automation graph");
     auto& graph = find<AutomationGraph>(page, "Automation curves");
+    app.toggles.setPlayheadStyle(PlayheadStyle::box);
+    const auto checkPlayhead = [&] {
+        const auto image = graph.createComponentSnapshot(graph.getLocalBounds());
+        const auto at = graph.position(static_cast<float>(workspace.playhead().step), 0.8f).roundToInt();
+        CHECK(image.getPixelAt(at.x, at.y) == look::colour::playhead);
+    };
     workspace.setRecordOn(true);
     workspace.setWriting(true);
     clickButton("Play");
@@ -2344,9 +2350,11 @@ TEST_CASE_FIXTURE(RowsPage, "Automation graph follows recording at the heard ste
     REQUIRE(points.size() == 1);
     const auto step = workspace.playhead().step;
     CHECK(points.front().slot.step == step);
+    checkPlayhead();
     runSteps(2);
     deliverMessages();
     REQUIRE(workspace.playhead().step != step);
+    checkPlayhead();
     REQUIRE(workspace.moveControl(control, 65.0));
     deliverChanges();
     REQUIRE(graph.curves().front().points.size() == 2);

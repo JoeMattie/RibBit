@@ -1042,9 +1042,18 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
     CHECK(curves[1].points.size() == 3);
     call("undo", "{}");
     CHECK(curves[1].points.size() == 4);
+    call("set_automation_target", R"({"track":1,"step":1,"control":"instrument.1.pan","value":-50})");
+    call("set_automation_target", R"({"track":1,"step":1,"control":"track.1.mute","value":"on"})");
+    REQUIRE(curves.size() == 5);
+    CHECK(curves.front().points.front().fraction == doctest::Approx(0.25));
+    CHECK(curves[2].points.front().fraction == 1.0f);
+    rig.clickButton("Next automation controls");
+    rig.clickButton(curves.back().name);
+    CHECK(graph.selectedTarget() == curves.back().target);
+    rig.clickButton("Previous automation controls");
     rig.workspace.tapSlot({6, 3});
     CHECK(curves.empty());
     rig.workspace.tapSlot({1, 3});
-    CHECK(curves.size() == 3);
+    CHECK(curves.size() == 5);
     server.stop();
 }
