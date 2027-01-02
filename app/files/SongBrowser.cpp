@@ -400,7 +400,8 @@ void SongBrowser::changeListenerCallback(juce::ChangeBroadcaster*)
     }
     const auto chosenBefore = std::exchange(chosenFolder, pathTo(desk.chosenSongsFolder()));
     const auto isAtUsual = !showsDrives && !isLost && folder == pathTo(desk.usualSongsFolder());
-    if (chosenBefore.empty() && !chosenFolder.empty() && openFile.empty() && isAtUsual && chosenPath.empty())
+    if (chosenBefore.empty() && !chosenFolder.empty() && openFile.empty() && isAtUsual && chosenPath.empty() &&
+        !hasPathDraft())
         return goHome(); // The chosen folder is back, and nobody has gone on from here.
     if (chosenBefore != chosenFolder && isAtUsual) {
         showWaysOut(); // The row that leads there comes or goes.
