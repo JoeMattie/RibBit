@@ -666,3 +666,21 @@ TEST_CASE("a finger draws like the mouse, also when it leaves the display")
         CHECK(rig.isDrawing());
     }
 }
+
+TEST_CASE("the display heading stays above the display while a drawing waits")
+{
+    WaitingRig rig;
+    const auto heading = [&] {
+        auto& display = rig.display();
+        const auto strip = display.getBounds().translated(0, -15).withHeight(15);
+        return display.getParentComponent()->createComponentSnapshot(strip);
+    };
+    const auto waiting = heading();
+    rig.workspace.tapSlot(WaitingRig::empty);
+    rig.settle();
+    REQUIRE(rig.isDrawing());
+    REQUIRE(rig.page->goBack());
+    rig.settle();
+    REQUIRE_FALSE(rig.isDrawing());
+    CHECK(isSame(waiting, heading()));
+}
