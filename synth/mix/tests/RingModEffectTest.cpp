@@ -373,3 +373,22 @@ TEST_CASE("a ring mod pitch sweep fades out each harmonic before it can fold bac
         }
     }
 }
+
+TEST_CASE("Ring mod follows the first audition pitch behind Master Maximizer")
+{
+    const RingMod up{.direction = RingMod::Direction::up, .followNotes = true, .mix = RingModMix{100}};
+    const MasterPlaces pedals{Maximizer{}, up};
+    EffectChain chain(48000, 512, 1);
+    chain.makeRoomFor(pedals);
+    auto left = sineWave(1000, 48000, 24000);
+    auto right = left;
+    Sidechains sc;
+    sc.notes.pitch[0] = 69;
+    sc.notes.pitchVelocity[0] = 100;
+    for (int i = 0; i < 24000; i += 512) {
+        chain.letThrough(StereoBlock{left, right}.part(i, std::min(512, 24000 - i)), chainOf(pedals), 6000, {}, {}, sc);
+        sc = {};
+    }
+    const auto steady = std::span(left).last(12000);
+    CHECK(toneMagnitude(steady, 1440, 48000) > toneMagnitude(steady, 1220, 48000));
+}
