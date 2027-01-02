@@ -388,3 +388,23 @@ TEST_CASE("plain drag outside the note selection draws a box without changing sl
         CHECK(t.slots() == before);
     }
 }
+
+TEST_CASE("Offset conflicts resolve in the drag preview and undo with the drop")
+{
+    TestGrid t;
+    const Note late{.offset = NoteOffset{6}};
+    t.put({2, 4}, late);
+    t.put({2, 8}, late);
+    t.put({2, 10}, high);
+    const auto before = t.slots();
+    t.finger.press(t.centreOf({2, 4}));
+    t.finger.dragTo(t.centreOf({2, 9}));
+    const auto preview = t.grid.shownPicture().slots;
+    CHECK(preview.at({2, 8}) == Slot{Note{}});
+    CHECK(preview.at({2, 9}) == Slot{Note{}});
+    CHECK(t.slots() == before);
+    t.finger.release();
+    CHECK(t.slots() == preview);
+    t.context.workspace.undo();
+    CHECK(t.slots() == before);
+}

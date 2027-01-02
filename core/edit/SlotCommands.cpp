@@ -107,19 +107,32 @@ bool isWhole(const SlotBlock& block)
         && block.slots.size() == static_cast<std::size_t>(block.tracks) * static_cast<std::size_t>(block.steps);
 }
 
+void clearBlockedOffset(TrackSlots& track, int step)
+{
+    if (step + 1 < stepCount && std::holds_alternative<Note>(track.at(step + 1)))
+        if (auto* note = std::get_if<Note>(&track.at(step)))
+            note->offset = {};
+}
+
 /// Slots that would land outside the grid are left out.
 void lay(SlotGrid& grid, SlotPosition topLeft, const SlotBlock& block, PasteOptions options)
 {
+    std::vector<SlotPosition> placed;
     auto next = block.slots.begin();
     for (int track = 0; track < block.tracks; ++track) {
         for (int step = 0; step < block.steps; ++step) {
             const Slot& slot = *next++;
             const SlotPosition target{topLeft.track + track, options.targetStep(topLeft.step + step)};
             const bool leaveAlone = options.gaps == Gaps::keep && std::holds_alternative<Empty>(slot);
-            if (isInGrid(target) && !leaveAlone)
+            if (isInGrid(target) && !leaveAlone) {
                 grid.at(target) = slot;
+                if (std::holds_alternative<Note>(slot))
+                    placed.push_back(target);
+            }
         }
     }
+    for (const auto position : placed)
+        resolveNoteOffsets(grid.slots.at(position.track), position.step, NoteEdit::placement);
 }
 
 enum class Originals { remove, keep };
@@ -166,6 +179,13 @@ const char* labelForWriting(const Slot& slot)
 
 } // namespace
 
+void resolveNoteOffsets(TrackSlots& track, int step, NoteEdit edit)
+{
+    clearBlockedOffset(track, step);
+    if (edit == NoteEdit::placement && step > 0)
+        clearBlockedOffset(track, step - 1);
+}
+
 SlotBlock copySlots(const SlotGrid& grid, const SlotRect& rect)
 {
     SlotBlock block{.tracks = rect.tracks, .steps = rect.steps, .slots = {}};
@@ -192,6 +212,9 @@ Command setSlots(int place, std::vector<NewSlot> newSlots)
                 if (const Status status = checkCanPlay(song, note->instrument); !status)
                     return status;
         }
+        for (const auto& [position, slot] : newSlots)
+            if (std::holds_alternative<Note>(slot))
+                resolveNoteOffsets(grid.slots.at(position.track), position.step, NoteEdit::placement);
         return Done{};
     });
 }
@@ -290,7 +313,16 @@ Command setVelocity(int place, const SlotRect& rect, Velocity velocity)
 Command setOffset(int place, const SlotRect& rect, NoteOffset offset)
 {
     return changeRect("Offset", place, rect, [=](const Song&, SlotGrid& grid) -> Status {
-        forEachNote(grid, rect, [=](Note& note) { note.offset = offset; });
+        for (int track = rect.track; track < rect.track + rect.tracks; ++track) {
+            for (int step = rect.step; step < rect.step + rect.steps; ++step) {
+                if (!rect.contains({track, step}))
+                    continue;
+                if (auto* note = std::get_if<Note>(&grid.at({track, step}))) {
+                    note->offset = offset;
+                    resolveNoteOffsets(grid.slots.at(track), step, NoteEdit::offset);
+                }
+            }
+        }
         return Done{};
     });
 }

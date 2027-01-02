@@ -50,6 +50,11 @@ SlotBlock copySlots(const SlotGrid& grid, const SlotRect& rect);
 // These change the patterns of one column, counted from 0. A rectangle can cover several of them. A note, a stop or
 // a break that lands in an empty slot of the column puts a new pattern there first.
 
+enum class NoteEdit { placement, offset };
+
+/// Check the final track after the entire edit. Only placement can block the preceding note.
+void resolveNoteOffsets(TrackSlots& track, int step, NoteEdit edit);
+
 /// Writes one slot, replacing all that was there. A note is refused when the song does not have its instrument.
 Command setSlot(int place, SlotPosition position, Slot slot);
 

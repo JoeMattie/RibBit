@@ -265,6 +265,27 @@ int pitchWidth(const juce::Image& image, juce::Rectangle<float> cell, float scal
 }
 } // namespace
 
+TEST_CASE("Offset moves the key only while the next step is free")
+{
+    test::TestGrid t;
+    constexpr SlotPosition source{3, 12};
+    t.put(source, Note{});
+    t.tap(source);
+    t.context.workspace.setOffset(NoteOffset{18}, nullptr);
+    t.settle();
+    CHECK(std::get<Note>(t.slots().at(source)).offset == NoteOffset{18});
+    PageView page{t.model};
+    page.setSize(1280, 800);
+    keepToLookAt(page.createComponentSnapshot(page.getLocalBounds()), "shifted1280");
+
+    t.put({3, 13}, Note{});
+    t.context.workspace.setOffset(NoteOffset{12}, nullptr);
+    t.settle();
+    CHECK(std::get<Note>(t.slots().at(source)).offset == NoteOffset{});
+    t.context.workspace.undo();
+    CHECK(std::get<Note>(t.slots().at(source)).offset == NoteOffset{18});
+}
+
 TEST_CASE("Offset keeps the whole pitch readable at the last step")
 {
     constexpr SlotPosition last{3, stepCount - 1};
@@ -306,10 +327,14 @@ TEST_CASE("Offset keeps adjacent pitches readable at steps 31 and 32")
     constexpr SlotPosition first{0, 30}, last{0, 31};
     for (const bool glide : {false, true}) {
         test::TestGrid t;
-        t.put(first, Note{.pitch = Pitch{60}, .offset = NoteOffset{21}});
+        SlotGrid saved;
+        saved.at(first) = Note{.pitch = Pitch{60}, .offset = NoteOffset{21}};
+        t.openPattern(saved);
         t.tap({0, 29});
         const auto alone = t.grid.shownPicture();
-        t.put(last, Note{.pitch = Pitch{63}, .glide = glide, .offset = NoteOffset{21}});
+        saved.at(last) = Note{.pitch = Pitch{63}, .glide = glide, .offset = NoteOffset{21}};
+        t.openPattern(saved);
+        t.tap({0, 29});
         const auto pair = t.grid.shownPicture();
         for (const int width : {960, 1280}) {
             CAPTURE(width);
@@ -340,11 +365,13 @@ TEST_CASE("Offset keeps adjacent pitches readable at steps 31 and 32")
 TEST_CASE("Offset keeps three adjacent pitches readable at the right edge")
 {
     test::TestGrid t;
-    t.tap({0, 0});
+    SlotGrid saved;
     for (int step = 29; step < 31; ++step)
-        t.put({0, step}, Note{.pitch = Pitch{30 + step}, .offset = NoteOffset{21}});
+        saved.at({0, step}) = Note{.pitch = Pitch{30 + step}, .offset = NoteOffset{21}};
+    t.openPattern(saved);
     const auto before = t.grid.shownPicture();
-    t.put({0, 31}, Note{.pitch = Pitch{61}, .offset = NoteOffset{21}});
+    saved.at({0, 31}) = Note{.pitch = Pitch{61}, .offset = NoteOffset{21}};
+    t.openPattern(saved);
     const auto after = t.grid.shownPicture();
     for (const float scale : {0.75f, 1.0f}) {
         const auto image = drawGrid(after, scale);
