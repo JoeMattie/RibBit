@@ -479,6 +479,7 @@ TEST_CASE("notes boxed from the near half of the empty slots beside them are pas
         t.finger.held = withShift;
         CHECK(t.drawBox(from, to) == rect(2, 4, 2, 2));
         t.context.workspace.copy();
+        t.finger.held = Mods{Mods::leftButtonModifier};
         t.tap({5, 20});
         t.context.workspace.paste();
 

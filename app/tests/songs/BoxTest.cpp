@@ -621,9 +621,14 @@ TEST_CASE("Pattern Grid single-click selection and non-marquee gestures stay unc
                 else
                     CHECK_FALSE(rig.box());
                 rig.letGo();
-                CHECK_FALSE(rig.box());
                 CHECK_FALSE(rig.app.workspace.openPatternSelection());
-                CHECK(rig.selected() == "2:2");
+                if (selectMode) {
+                    CHECK_FALSE(rig.box());
+                    CHECK(rig.selected() == "2:2");
+                } else {
+                    CHECK(rig.box() == SeenBox{{{0, 1}, 0, 1}, Look::done});
+                    CHECK(rig.selected() == "1");
+                }
                 CHECK(rig.order() == asBefore);
             }
     }

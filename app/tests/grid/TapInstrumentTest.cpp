@@ -238,6 +238,10 @@ TEST_CASE("a click with a key held leaves the instrument until a plain tap")
         t.finger.held = Mods{Mods::leftButtonModifier};
         t.tap(bassNote);
         CHECK(t.workspace.selection() == SlotRect::single(bassNote));
+        if (key == Mods::shiftModifier) {
+            CHECK(t.workspace.instrument() == chosen); // First tap collapses a box containing several notes.
+            t.tap(bassNote);
+        }
         CHECK(t.workspace.instrument() == bass);
     }
 }
