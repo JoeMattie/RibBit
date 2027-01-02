@@ -628,6 +628,18 @@ TEST_CASE("a Gap that gets much shorter while nothing is heard yet ends that rev
     CHECK(loudest(reverbOf(effect, reverb, noise(0.05))) > 0.1f);
 }
 
+TEST_CASE("freezing again after the turns fade gives the same sound at every block size")
+{
+    const auto twice = [](int block) {
+        ReverbEffect effect(sampleRate);
+        reverbOf(effect, plain, noise(0.2), block);
+        reverbOf(effect, frozen(plain), silent(0.123), block);
+        reverbOf(effect, plain, noise(1.5), block);
+        return reverbOf(effect, frozen(plain), silent(0.5), block).left;
+    };
+    CHECK(twice(512) == twice(1));
+}
+
 TEST_CASE("blocks of any size give the same samples, however sounds, pauses and settings follow each other")
 {
     struct Piece {

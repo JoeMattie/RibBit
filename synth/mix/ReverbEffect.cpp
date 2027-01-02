@@ -229,8 +229,11 @@ void SlowTurns::setOut()
 void SlowTurns::turn(Sixteen& sounds)
 {
     depth.next();
-    if (framesLeft == 0)
+    if (framesLeft == 0) {
+        if (isOff())
+            return;
         setOut();
+    }
     --framesLeft;
     for (std::size_t n = 0; n < 8; ++n) {
         const Angle& angle = angles[n % 2];
