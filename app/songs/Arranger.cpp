@@ -188,6 +188,7 @@ void Arranger::rememberGroup()
 
 bool Arranger::moveColumn(int from, int to)
 {
+    const auto whole = workspace.movingColumn();
     const auto group = workspace.group();
     const int shown = workspace.shownPlace();
     if (!carryOut({.command = moveInOrder(from, to), .shownPlace = placeAfterMove(shown, from, to)}))
@@ -399,6 +400,7 @@ bool Arranger::canDropBlock(const PatternBlock& from, const DropTarget& to, std:
 
 bool Arranger::dropBlock(const PatternBlock& from, const DropTarget& to, std::optional<CopyOfPattern> copies)
 {
+    const auto whole = workspace.movingColumn();
     const auto& order = editor.song().order;
     const auto landed = copies ? songs::dropBlock(order, from, columnsOf(order, from), to) : moveBlock(order, from, to);
     const auto shownBefore = workspace.shownColumn().identity;

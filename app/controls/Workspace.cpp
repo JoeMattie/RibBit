@@ -3324,9 +3324,9 @@ bool Workspace::followVelocity()
     if (actionsUnderWay > 0)
         return false;
     const auto now = noteForVelocity();
-    if (std::exchange(velocityFrom, now) == now || !now || cursorFollows())
+    if (std::exchange(velocityFrom, now) == now || !now || cursorFollows() || isRecording())
         return false;
-    return std::exchange(nextVelocity, now->note.velocity) != now->note.velocity;
+    return std::exchange(nextVelocity, now->velocity) != now->velocity;
 }
 
 /// Nothing on the back.
@@ -3336,7 +3336,7 @@ std::optional<Workspace::NoteInSong> Workspace::noteForVelocity() const
     const auto pattern = shownPatterns().patterns.at(static_cast<std::size_t>(rowOf(cursorPosition.track)));
     if (!note || !pattern)
         return std::nullopt;
-    return NoteInSong{timesSongChanged, *pattern, cursorPosition, *note};
+    return NoteInSong{timesSongChanged, *pattern, cursorPosition, note->velocity};
 }
 
 /// For what goes to the note on purpose, also when it is the same one as before.

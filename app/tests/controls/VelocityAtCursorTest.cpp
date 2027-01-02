@@ -4,6 +4,7 @@
 #include "RecordingRig.h"
 
 #include "controls/ControlsArea.h"
+#include "songs/Arranger.h"
 #include "core/edit/SongCommands.h"
 #include "core/edit/TrackLockCommands.h"
 
@@ -300,4 +301,53 @@ TEST_CASE("after a recording, Velocity stays at the number that was chosen until
     workspace.stepForward();
     REQUIRE(workspace.noteAtCursor() == oldNote);
     CHECK(workspace.velocity() == oldNote.velocity);
+}
+
+TEST_CASE("Moving the shown column skips the velocity of the column on the way")
+{
+    VelocityRig rig;
+    rig.putIn(1, start, noteWith(60, 100));
+    rig.workspace.tapSlot(start);
+    rig.workspace.setVelocity(Velocity{60});
+    songs::Arranger arranger{rig.app};
+    SUBCASE("drag the column number")
+    {
+        REQUIRE(arranger.moveColumn(0, 1));
+    }
+    SUBCASE("drag every pattern in the column")
+    {
+        REQUIRE(arranger.dropBlock({{0, 0}, 0, rowCount - 1}, {{2, 0}, true}, std::nullopt));
+    }
+    CHECK(rig.workspace.shownPlace() == 1);
+    CHECK(rig.workspace.velocity() == Velocity{60});
+}
+
+TEST_CASE("Browsing another pattern while recording keeps the chosen velocity")
+{
+    RecordingRig rig;
+    auto& workspace = rig.app.workspace;
+    REQUIRE(workspace.change(addColumn(1)));
+    for (int step = 0; step < 8; ++step)
+        REQUIRE(workspace.change(setSlot(1, {0, step}, noteWith(60, 100))));
+    rig.play();
+    rig.goTo(260);
+    REQUIRE(workspace.isRecording());
+    workspace.setVelocity(Velocity{50});
+    workspace.selectInOrder(1, 0);
+    CHECK(workspace.velocity() == Velocity{50});
+}
+
+TEST_CASE("Glide on the old note reached by Auto step keeps the chosen velocity")
+{
+    MidiRig rig;
+    auto& workspace = rig.app.workspace;
+    rig.put(0, 1, noteWith(40, 100));
+    rig.cursorOn(1, 1);
+    workspace.setVelocity(Velocity{60});
+    rig.touch(1, 48);
+    rig.lift(1);
+    REQUIRE(workspace.velocity() == Velocity{60});
+    REQUIRE(workspace.noteAtCursor() == noteWith(40, 100));
+    workspace.setGlideAtCursor(true);
+    CHECK(workspace.velocity() == Velocity{60});
 }

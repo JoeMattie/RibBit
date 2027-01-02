@@ -542,6 +542,8 @@ public:
     /// While an edit touches no note, such as the tempo or a control of an instrument, an open chord goes on, and a key
     /// that waits still waits. The notes before the edit and the notes after it are then undo steps of their own.
     bool change(const Command&, HeldSlider = nullptr);
+    /// Follow Velocity after both the order change and the selection of the moved column.
+    [[nodiscard]] auto movingColumn() { return WholeAction{*this}; }
     /// Call it when a slider is held, already before its first change.
     void hold(HeldSlider);
     /// False once anything but a key has changed the song, or another slider is held.
@@ -831,7 +833,7 @@ private:
         int song; // See timesSongChanged.
         Identity pattern;
         SlotPosition slot;
-        Note note;
+        Velocity velocity;
         bool operator==(const NoteInSong&) const = default;
     };
     /// Lives as long as an action that does several things, such as Paste, which writes and then moves the cursor on.
