@@ -316,6 +316,18 @@ TEST_CASE("an oscillator takes over the drawn wave of the other one, or that the
         }
 }
 
+TEST_CASE("returning to an instrument opens the first oscillator even after a short visit to another instrument")
+{
+    ChoiceRig rig;
+    rig.open(2);
+    rig.instrument.addCopy();
+    rig.settle();
+    REQUIRE(rig.number(1).getToggleState());
+    rig.instrument.open(1);
+    rig.settle();
+    CHECK(rig.number(1).getToggleState());
+}
+
 TEST_CASE("another sound opens with its first oscillator")
 {
     ChoiceRig rig;
