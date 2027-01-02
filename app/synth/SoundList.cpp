@@ -207,8 +207,6 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview, j
             .targetAt = [this](juce::Point<int> place) -> std::optional<Drop> {
                 if (folders->view().getLocalBounds().contains(place))
                     return chosen.kind == SoundFolder::Kind::defaults ? std::nullopt : targetAt(place);
-                if (order.mode() != SoundOrder::Mode::custom || chosen.kind == SoundFolder::Kind::song)
-                    return std::nullopt;
                 const auto point = sounds->view().getLocalPoint(&folders->view(), place);
                 const auto* target = dynamic_cast<const SoundButton*>(sounds->view().getComponentAt(point));
                 const auto source = toText(drag.carried()->second);
@@ -235,7 +233,6 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview, j
     side.onRename = [this] { onRename(); };
     side.onRenameFolder = [this](const std::string& folder) { onRenameFolder(folder); };
     side.onDelete = [this](const ListSide::Owned& owned) { return deleteOwned(owned); };
-    drag.alsoDropOnSource = true;
     drag.changed = dragInUse.changed = [this] { showTarget(); };
     dragInUse.dropped = [this](const auto& what, const SoundFolder& folder) { onDrop(what, folder); };
     drag.dropped = [this](const WhichSound& from, const Drop& to) {
@@ -437,6 +434,7 @@ void SoundList::showSounds(const std::optional<WhichSound>& inUse)
         button->setVisible(chosen.kind != SoundFolder::Kind::song);
         button->setEnabled(!isSaving);
     }
+    drag.alsoDropOnSource = order.mode() == SoundOrder::Mode::custom && chosen.kind != SoundFolder::Kind::song;
     custom.setToggleState(order.mode() == SoundOrder::Mode::custom, juce::dontSendNotification);
     soundOrder.setToggleState(order.mode() == SoundOrder::Mode::sound, juce::dontSendNotification);
     alphabetic.setToggleState(order.mode() == SoundOrder::Mode::alphabetic, juce::dontSendNotification);

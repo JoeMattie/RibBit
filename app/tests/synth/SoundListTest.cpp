@@ -637,3 +637,26 @@ TEST_CASE("Custom swaps stay in each favorite group through A-Z, Sound and resta
         CHECK(names() == "delta, amber, echo, Zinc, Cloud, Brass");
     }
 }
+
+TEST_CASE("holding a Custom drag at the sound list edge reaches offscreen sounds")
+{
+    ListRig rig{60};
+    rig.openList();
+    rig.openFolder("Custom 1");
+    test::HiddenWindow window{*rig.page};
+    const juce::ScopedValueSetter<bool (*)()> notLost{MouseCarry::isMouseLost, +[] { return false; }};
+    auto& view = *viewsIn(*rig.page).at(1);
+    auto buttons = ListRig::buttonsIn(view);
+    REQUIRE(buttons.size() == 60);
+    REQUIRE_FALSE(view.getViewArea().contains(buttons.back()->getBounds()));
+    const auto last = buttons.back()->getButtonText();
+    const auto time = juce::Time::currentTimeMillis();
+    window.press(*buttons.front(), time);
+    window.dragTo(view, {40.0f, static_cast<float>(view.getHeight() - 1)}, time + 30);
+    test::letTimeGoBy(3000);
+    REQUIRE(view.getViewArea().contains(buttons.back()->getBounds()));
+    window.dragTo(*buttons.back(), buttons.back()->getLocalBounds().getCentre().toFloat(), time + 3100);
+    window.release(*buttons.back(), time + 3120);
+    rig.settle();
+    CHECK(ListRig::buttonsIn(view).front()->getButtonText() == last);
+}
