@@ -8,6 +8,12 @@ import unittest
 
 class CheckConsumers(unittest.TestCase):
     def test_shared_interface(self):
+        self.check_plan("/")
+
+    def test_windows_object_paths(self):
+        self.check_plan("\\")
+
+    def check_plan(self, separator):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             sources = {
@@ -29,7 +35,8 @@ class CheckConsumers(unittest.TestCase):
                 if file.suffix == ".cpp":
                     area = file.parent.name
                     target = "iconsequence_ui" if area == "app" else f"app_{area}_tests"
-                    commands.append(dict(file=str(file), output=f"CMakeFiles/{target}.dir/{name}.o"))
+                    output = f"CMakeFiles/{target}.dir/{name}.o".replace("/", separator)
+                    commands.append(dict(file=str(file), output=output))
             build = root / "build/app"
             build.mkdir(parents=True)
             (build / "compile_commands.json").write_text(json.dumps(commands))
