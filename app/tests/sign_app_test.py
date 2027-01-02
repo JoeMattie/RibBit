@@ -188,6 +188,14 @@ class SignApp(unittest.TestCase):
         self.assertNotIn(profile, printed)
         self.assertNotIn(str(home), printed)
 
+    def test_profile_ending_in_a_team_id_stays_private(self):
+        prefix = "Synthetic Studio"
+        profile = f"{prefix} {TEAM}"
+        _, printed, _ = self.sign(profile=profile, history=Fails(f"No credentials for '{profile}'"))
+        self.assertIn("Logging in for Apple's check failed", printed)
+        for private in prefix, profile, TEAM:
+            self.assertNotIn(private, printed)
+
     def test_what_can_go_wrong_later(self):
         too_long = subprocess.TimeoutExpired(["codesign", "--sign", KEY], 1)
         for reason, different in {
