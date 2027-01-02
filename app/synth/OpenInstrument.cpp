@@ -406,14 +406,23 @@ void OpenInstrument::putWave(const OscillatorAt& place, const Setting& wave)
         restoreWave(place, wave);
 }
 
-void OpenInstrument::restoreWave(const OscillatorAt& place, const Setting& wave)
+void OpenInstrument::restoreWave(const OscillatorAt& place, const Setting& wave, std::span<const size_t> strokes)
 {
     const auto* found = find(place.sound);
     if (found == nullptr)
         return;
     auto settings = settingsOf(*found, static_cast<size_t>(place.oscillator));
     store(settings, controlInfo(Control::waveform), wave);
+    const auto step = editor.undoStepNumber();
     changeOscillator(place, std::move(settings));
+    if (step && !strokes.empty() && editor.undoStepNumber() != step) {
+        editor.foldCancellationInto(*step, strokes, [&](Song& song) {
+            auto& sound = song.instruments.at(static_cast<size_t>(place.sound.number.value() - 1));
+            const auto index = static_cast<size_t>(place.oscillator);
+            auto& controls = index == 0 ? sound.controls : sound.otherOscillators.at(index - 1);
+            store(controls, controlInfo(Control::waveform), wave);
+        });
+    }
     auto name = nameOf(controlInfo(Control::waveform), place.oscillator);
     name.number = place.sound.number.value();
     workspace.keepByHand(name); // Every drawn wave has the same number, so the engine sees no change.
