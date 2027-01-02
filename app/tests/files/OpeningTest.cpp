@@ -886,17 +886,37 @@ TEST_CASE("Delete asks first and then moves the file to the Recycle Bin")
     }
 }
 
-TEST_CASE("each of the five instruments in a new project plays on the keys")
+TEST_CASE("each starter slot plays its named patch with its own colour")
 {
+    struct Expected {
+        Family family;
+        std::string_view name;
+        OwnColour colour;
+    };
+    constexpr Expected slots[]{
+        {Family::kick, "Iron Heel", {0xc4, 0x78, 0x00}},
+        {Family::snare, "Copper Crack", {0xff, 0x55, 0x00}},
+        {Family::hat, "Crisp Closed", {0xff, 0xe6, 0x00}},
+        {Family::bass, "Synth Glide", {0x80, 0x00, 0xff}},
+        {Family::lead, "Chiptune Pulse", {0x00, 0xd6, 0x40}},
+        {Family::lead, "Copper Saw", {0xff, 0x00, 0xff}},
+    };
     int number = 0;
-    for (const auto family : {Family::kick, Family::snare, Family::hat, Family::bass, Family::lead}) {
+    for (const auto& slot : slots) {
         ++number;
         CAPTURE(number);
         DeskRig rig;
-        REQUIRE(rig.app.editor.song().instruments.size() == 5);
-        const auto& sound = rig.app.editor.song().instruments.at(static_cast<size_t>(number - 1));
-        CHECK(sound == factoryDefault(family));
-        CHECK(sound.sound != factoryDefault(family).sound);
+        const auto& instruments = rig.app.editor.song().instruments;
+        REQUIRE(instruments.size() == std::size(slots));
+        const auto& sound = instruments.at(static_cast<size_t>(number - 1));
+        const auto& presets = factoryPresets(slot.family);
+        const auto patch = std::ranges::find_if(presets, [&](const Preset& p) { return p.sound.name == slot.name; });
+        REQUIRE(patch != presets.end());
+        auto expected = patch->sound;
+        expected.colour = slot.colour;
+        CHECK(sound == expected);
+        CHECK(sound.sound != expected.sound);
+        CHECK(sound.origin != expected.origin);
         rig.hear(0.01);
         rig.app.workspace.setInstrument(InstrumentNumber{number});
         rig.app.workspace.pressKey(Pitch{60});
@@ -917,7 +937,7 @@ TEST_CASE("New leaves a saved song and its note assignments alone")
     REQUIRE(rig.app.editor.song() == saved);
     rig.desk.newSong();
     rig.settle();
-    CHECK(rig.app.editor.song().instruments.size() == 5);
+    CHECK(rig.app.editor.song().instruments.size() == 6);
     rig.desk.open(file);
     rig.settle();
     CHECK(rig.app.editor.song() == saved);
