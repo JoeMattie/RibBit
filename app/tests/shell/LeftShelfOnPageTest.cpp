@@ -12,6 +12,14 @@ using namespace iconsequence::test;
 namespace {
 constexpr SlotPosition start = PageWithButtons::start;
 
+songs::BlockFrame& showingPatternFrame(PageWithButtons& rig)
+{
+    auto frames = rig.all<songs::BlockFrame>();
+    std::erase_if(frames, [](auto* frame) { return !frame->isShowing(); });
+    REQUIRE(frames.size() == 1);
+    return *frames.front();
+}
+
 void checkHighlight(juce::Component& part, juce::Rectangle<int> label)
 {
     const auto image = part.createComponentSnapshot(label);
@@ -669,9 +677,8 @@ TEST_CASE("Pattern Select extends with the pad and arrow keys, confirms and canc
         const auto notes = rig.workspace.selection();
         const auto before = rig.app.editor.snapshot();
         const auto& target = find<juce::Component>(rig.page, "Edit target");
-        const auto frames = rig.all<songs::BlockFrame>();
-        REQUIRE(frames.size() == 1);
-        auto& frame = *frames.front();
+        rig.clickButton(selectTitle);
+        auto& frame = showingPatternFrame(rig);
         const auto edge = [&] {
             REQUIRE(frame.isShowing());
             const auto image = frame.createComponentSnapshot(frame.getLocalBounds());
@@ -685,7 +692,6 @@ TEST_CASE("Pattern Select extends with the pad and arrow keys, confirms and canc
             CHECK(edge() == colour);
             CHECK(frame.block() == box);
         };
-        rig.clickButton(selectTitle);
         check({{0, 0}, 0, 0}, juce::Colours::white);
         rig.clickButton("Step forward");
         rig.type(juce::KeyPress::downKey);
@@ -741,12 +747,9 @@ TEST_CASE("Pattern Select left-drag on the page excludes the starting cell past 
     rig.clickAt(strip, spot({0, 0}, 0.5f, 0.5f));
     REQUIRE(rig.workspace.selectedSlot() == OrderSlot{0, 0});
     const auto before = rig.app.editor.snapshot();
-    const auto frames = rig.all<songs::BlockFrame>();
-    REQUIRE(frames.size() == 1);
-    auto& frame = *frames.front();
-
     rig.clickButton(selectTitle);
     REQUIRE(rig.workspace.openPatternSelection());
+    auto& frame = showingPatternFrame(rig);
     rig.window.pressAt(strip, spot({0, 0}, 0.8f, 0.5f), rig.time += 1000);
     rig.window.dragTo(strip, spot({1, 0}, 0.8f, 0.5f), rig.time += 50);
     deliverMessages();
