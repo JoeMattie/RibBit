@@ -347,6 +347,7 @@ private:
     std::vector<OpenSong*> allSongs(); // Also B when it has closed, because its keeper goes on.
     void makeSongB();
     void startNewSong(OpenSong&, const juce::File& templateFile);
+    void readTemplate(const juce::File&, std::function<void(Song)>);
     void changeSongs(); // Whatever runs.
     void closeUntouchedB();
     bool isBeingLeft(const OpenSong& own) const { return isBusy && (isClosing || &own == busyWith); }
@@ -487,6 +488,7 @@ private:
     const std::function<std::unique_ptr<SongKeeper>()> makeKeeperForB;
     const BrowsedDisk browsed;
     Disk& disk;
+    const bool shipDefaultTemplate;
     std::vector<OtherFiles*> otherFiles;
     std::multimap<const ChosenFolder*, OtherFiles*> inChosen; // Some of them, by where their new files go.
 

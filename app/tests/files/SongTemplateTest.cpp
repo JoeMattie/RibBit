@@ -19,15 +19,18 @@ namespace {
 
 // A real app instance backed by real disk files and a persisted SharedSettings file.
 struct TemplateSession {
-    TemplateSession(const AppFolders& usedFolders, const juce::File& settingsFile, bool shipTemplate = false)
+    TemplateSession(const AppFolders& usedFolders, const juce::File& settingsFile, bool shipTemplate = false,
+                    test::DiskWithOthers& usedDisk = test::DiskWithOthers::make(), bool waitForStart = true)
         : folders(usedFolders),
           shipDefaultTemplate(shipTemplate),
+          spareDisk(usedDisk),
           model(std::make_unique<SharedSettings>(settingsFile), makeFiles())
     {
         app.settings.setValue(SongWindow::asListSetting, true);
         desk.millisecondsForSongs = 60'000;
         desk.start();
-        REQUIRE(waitUntil([this] { return desk.canChangeSongs(); }));
+        if (waitForStart)
+            REQUIRE(waitUntil([this] { return desk.canChangeSongs(); }));
     }
 
     SongFiles makeFiles()
@@ -127,7 +130,7 @@ struct TemplateSession {
     const bool shipDefaultTemplate;
     test::FakeWindows* windows = nullptr;
     test::DiskWithOthers exportDisk;
-    test::DiskWithOthers& spareDisk = test::DiskWithOthers::make();
+    test::DiskWithOthers& spareDisk;
     test::DiskWithOthers keeperDisk;
     AppModel model;
     test::Rig::NoPanels panels;
@@ -325,6 +328,85 @@ TEST_CASE("missing or unreadable default template falls back cleanly to the buil
     CHECK(restarted.desk.question() == nullptr);
     CHECK(restarted.desk.file() == juce::File{});
     CHECK_FALSE(restarted.desk.hasUnsavedChanges());
+}
+
+TEST_CASE("A stalled startup template can be skipped and never replaces edits")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto settingsFile = disk.folder.getChildFile("test.settings");
+    const auto song = folders.songs.getChildFile("Custom.rib");
+    writeSongFile(song, customTemplateSong("Custom", "Bo", 148));
+    {
+        TemplateSession session{folders, settingsFile};
+        session.desk.setDefaultTemplate(song);
+    }
+
+    auto& delayed = test::DiskWithOthers::make();
+    std::promise<void> resume;
+    const auto ready = resume.get_future().share();
+    const auto entered = std::make_shared<std::atomic<bool>>(false);
+    const auto onScreen = std::make_shared<std::atomic<bool>>(false);
+    delayed.beforeRead = [=, path = pathTo(song)](const auto& file) -> std::optional<DiskResult> {
+        if (file == path) {
+            *onScreen = juce::MessageManager::getInstance()->isThisTheMessageThread();
+            *entered = true;
+            ready.wait_for(std::chrono::seconds{3});
+        }
+        return std::nullopt;
+    };
+    TemplateSession session{folders, settingsFile, true, delayed, false};
+    REQUIRE(session.waitUntil([&] { return entered->load(); }));
+    REQUIRE_FALSE(onScreen->load());
+    SUBCASE("continue without the template")
+    {
+        REQUIRE(session.waitUntil([&] { return session.desk.question() != nullptr; }));
+        REQUIRE(session.desk.question()->answers.at(1).label == "Do not open");
+        session.desk.answer(1, session.desk.questionNumber());
+        CHECK(session.desk.canChangeSongs());
+    }
+    SUBCASE("the first recorded key is still waiting for a chord")
+    {
+        auto& workspace = session.app.workspace;
+        auto& editor = session.app.editor;
+        const auto initial = editor.snapshot();
+        workspace.keyClock = [now = LiveEngine::Clock::now()] { return now; };
+        workspace.setWriting(true);
+        workspace.setRecordOn(true);
+        session.app.engine.prepare(48000, 480);
+        float left[480]{}, right[480]{};
+        session.app.engine.process(left, right, 480);
+        workspace.togglePlay();
+        session.app.engine.process(left, right, 480);
+        workspace.hearSteps();
+        const auto key = workspace.pressKey(Pitch{60});
+        REQUIRE(workspace.isRecording());
+        REQUIRE(workspace.hasWaitingKeys());
+        REQUIRE_FALSE(editor.canUndo());
+        REQUIRE_FALSE(session.desk.hasUnsavedChanges());
+
+        resume.set_value();
+        session.settle();
+        CHECK(editor.snapshot() == initial);
+        CHECK(workspace.hasWaitingKeys());
+        workspace.letGo(key);
+        workspace.finishRecording();
+        const auto* note = std::get_if<Note>(&editor.song().patterns.front().slots[0][0]);
+        REQUIRE(note != nullptr);
+        CHECK(note->pitch == Pitch{60});
+        REQUIRE(editor.canUndo());
+        workspace.undo();
+        CHECK(editor.song() == *initial);
+        return;
+    }
+    SUBCASE("edit while the read is pending") {}
+    REQUIRE(session.app.workspace.change(setTempo(Tempo{157})));
+    resume.set_value();
+    session.settle();
+    CHECK(session.desk.question() == nullptr);
+    CHECK(session.desk.defaultTemplate() == song);
+    CHECK(session.app.editor.song().tempo == Tempo{157});
+    CHECK(session.desk.hasUnsavedChanges());
 }
 
 TEST_CASE("Switching to Y reads the default template off the message thread")

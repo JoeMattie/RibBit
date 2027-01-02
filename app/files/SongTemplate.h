@@ -30,7 +30,4 @@ Song detachedFromTemplate(Song);
 // Loads a detached starting song from templateFile, falling back cleanly to makeNewProject() when missing or unreadable.
 Song loadStartingSong(Disk&, const juce::File& templateFile);
 
-// Ships _template.rib if enabled, initializes the default template setting when unset, and loads the starting song.
-Song prepareStartingSong(juce::PropertySet&, const SongFiles&);
-
 } // namespace iconsequence
