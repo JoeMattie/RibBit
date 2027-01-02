@@ -16,15 +16,16 @@ SynthArea::SynthArea(AppContext& appContext)
     setTitle("Synth");
     previous.onClick = [this] { instrument.loadNext(-1); };
     next.onClick = [this] { instrument.loadNext(1); };
-    sound.onClick = [this] { openPage(SynthPage::Shows::sounds); };
+    sound.onClick = [this] {
+        if (editor != nullptr)
+            return editor->toggleSounds(context.panels);
+        auto page = std::make_unique<SynthPage>(context, instrument, SynthPage::Shows::sounds);
+        editor = page.get();
+        context.panels.openPanel("Synth", std::move(page));
+    };
     metronome.onClick = [&workspace = context.workspace] { workspace.setMetronomeOn(!workspace.isMetronomeOn()); };
     halfSpeed.onClick = [&workspace = context.workspace] { workspace.setHalfSpeed(!workspace.isAtHalfSpeed()); };
-    edit.onClick = [this] {
-        if (editor != nullptr)
-            context.panels.closePanel();
-        else
-            openPage(SynthPage::Shows::controls);
-    };
+    edit.onClick = sound.onClick;
 
     addAndMakeVisible(picker);
     addAndMakeVisible(previous);
@@ -86,19 +87,11 @@ void SynthArea::refresh()
 {
     instrument.followSong();
     picker.refresh();
-    const auto isOpen = instrument.sound() != nullptr;
-    sound.showName(isOpen ? instrument.shownName() : "Choose a sound", "Shows all sounds to choose from");
+    sound.showName(instrument.soundLabel(), "Shows all sounds to choose from");
     metronome.setOn(context.workspace.isMetronomeOn());
     halfSpeed.setOn(context.workspace.isAtHalfSpeed());
     reverse.refresh();
-    edit.setEnabled(isOpen);
-}
-
-void SynthArea::openPage(SynthPage::Shows shows)
-{
-    auto page = std::make_unique<SynthPage>(context, instrument, shows);
-    editor = page.get();
-    context.panels.openPanel("Synth", std::move(page));
+    edit.setEnabled(instrument.sound() != nullptr);
 }
 
 } // namespace iconsequence

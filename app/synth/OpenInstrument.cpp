@@ -1042,6 +1042,13 @@ juce::String OpenInstrument::shownName() const
     return nameOf(number().value());
 }
 
+juce::String OpenInstrument::soundLabel() const
+{
+    if (isEmptySlot())
+        return "Choose a sound";
+    return shownName() + (differsFromPreset() ? " (changed)" : "");
+}
+
 // Of those that the song keeps, only the one with exactly this name. A song from elsewhere can have others that differ
 // from it only in capitals.
 std::vector<PresetList::Entry> OpenInstrument::allNamedLike(const Instrument& instrument) const
@@ -1236,7 +1243,7 @@ bool OpenInstrument::isSureOfOrigin() const
 void OpenInstrument::remember(const SoundId& from)
 {
     if (!isEmptySlot())
-        origins.insert_or_assign(linkOf(*sound()), Origin{from, true});
+        origins.insert_or_assign(linkOf(*sound()), Origin{.sound = from, .isSure = true, .chosenHere = true});
 }
 
 void OpenInstrument::takeOver(const Instrument& copied)
@@ -1461,7 +1468,10 @@ void OpenInstrument::knowAsVersion(const Instrument& instrument, const Instrumen
 bool OpenInstrument::mayWriteOver(const SoundId& kept) const
 {
     const auto now = preset();
-    return now && now->id == kept && !now->isBuiltIn() && isSureOfOrigin() && isVersionOfOpen(*now->sound);
+    if (!now || now->id != kept || now->isBuiltIn())
+        return false;
+    const auto* known = originOf(*sound());
+    return known && known->isSure && (!now->isOwn() || known->chosenHere) && isVersionOfOpen(*now->sound);
 }
 
 // Undo brings back the sound that the instrument belonged to before, also when that was only the best guess or none. It

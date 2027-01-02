@@ -141,6 +141,137 @@ void InstrumentPads::resized()
     }
 }
 
+class KeyboardArea::SnapButton final : public ToolButton {
+public:
+    explicit SnapButton(Workspace& target)
+        : ToolButton("", "Rec Snap", "Rec Snap", "Round live notes to the nearest step or fraction"),
+          workspace(target)
+    {
+        onClick = [this] { tray.isVisible() ? select(highlighted) : open(); };
+        for (std::size_t i = 0; i < options.size(); ++i) {
+            auto& button = options[i];
+            button = std::make_unique<Option>(snapIntervals[i]);
+            button->setBounds(static_cast<int>(i) * width, 0, width, look::size::touchTarget);
+            button->setWantsKeyboardFocus(false);
+            button->onClick = [this, i] { select(i); };
+            tray.addAndMakeVisible(*button);
+        }
+        tray.setSize(width * static_cast<int>(options.size()), look::size::touchTarget);
+    }
+
+    struct Tray final : juce::Component {
+        void paint(juce::Graphics& g) override { g.fillAll(look::colour::page); }
+    } tray;
+
+private:
+    static constexpr int width = 54;
+    struct Option final : ToolButton {
+        explicit Option(SnapInterval choice)
+            : ToolButton("", choice.label, juce::String("Snap ") + choice.label), interval(choice)
+        {
+        }
+
+        void paintButton(juce::Graphics& g, bool hovered, bool down) override
+        {
+            ToolButton::paintButton(g, hovered, down);
+            const int cells = std::max(interval.steps, interval.divisions);
+            const int cell = 40 / cells;
+            const int start = (getWidth() - cells * cell) / 2;
+            for (int i = 0; i < cells; ++i) {
+                const auto ink = getToggleState() ? look::colour::textOnActive : look::colour::text;
+                g.setColour(i < interval.steps ? ink : ink.withAlpha(0.3f));
+                g.fillRect(start + i * cell, 11, cell - 1, 10);
+            }
+        }
+
+        SnapInterval interval;
+    };
+
+    Workspace& workspace;
+    std::array<std::unique_ptr<Option>, snapIntervals.size()> options;
+    std::size_t highlighted = 0;
+
+    void paintButton(juce::Graphics& g, bool hovered, bool down) override
+    {
+        paintBody(g, hovered, down);
+        auto area = getLocalBounds().reduced(3, 4);
+        g.setColour(look::colour::text);
+        g.setFont(look::font::label());
+        g.drawText(getButtonText(), area.removeFromBottom(14), juce::Justification::centred);
+        g.setFont(look::font::readout());
+        g.drawText(snapIntervals.at(static_cast<std::size_t>(workspace.recSnap())).label, area,
+                   juce::Justification::centred);
+    }
+
+    void highlight(std::size_t index)
+    {
+        highlighted = index;
+        for (std::size_t i = 0; i < options.size(); ++i)
+            options[i]->setOn(i == index);
+    }
+
+    void open()
+    {
+        highlight(static_cast<std::size_t>(workspace.recSnap()));
+        tray.setVisible(true);
+        tray.toFront(false);
+        grabKeyboardFocus();
+    }
+
+    void select(std::size_t index)
+    {
+        workspace.setRecSnap(static_cast<RecSnap>(index));
+        tray.setVisible(false);
+        repaint();
+    }
+
+    void mouseDown(const juce::MouseEvent&) override { onClick(); }
+
+    void mouseDrag(const juce::MouseEvent& event) override
+    {
+        const auto point = event.getEventRelativeTo(&tray).getPosition();
+        if (tray.getLocalBounds().contains(point))
+            highlight(static_cast<std::size_t>(point.x / width));
+    }
+
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        if (!tray.isVisible())
+            return;
+        if (getLocalBounds().contains(event.getPosition()))
+            return;
+        const auto point = event.getEventRelativeTo(&tray).getPosition();
+        if (tray.getLocalBounds().contains(point))
+            select(static_cast<std::size_t>(point.x / width));
+        else
+            tray.setVisible(false);
+    }
+
+    void focusLost(FocusChangeType cause) override
+    {
+        tray.setVisible(false);
+        ToolButton::focusLost(cause);
+    }
+
+    bool keyPressed(const juce::KeyPress& key) override
+    {
+        using KeyPress = juce::KeyPress;
+        if (!tray.isVisible())
+            return ToolButton::keyPressed(key);
+        if (key == KeyPress::escapeKey)
+            tray.setVisible(false);
+        else if (key == KeyPress::returnKey || key == KeyPress::spaceKey)
+            select(highlighted);
+        else if (key == KeyPress::leftKey || key == KeyPress::upKey)
+            highlight(highlighted == 0 ? 0 : highlighted - 1);
+        else if (key == KeyPress::rightKey || key == KeyPress::downKey)
+            highlight(std::min(highlighted + 1, options.size() - 1));
+        else
+            return false;
+        return true;
+    }
+};
+
 KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char place)> letterAt)
     : app(context),
       workspace(context.workspace),
@@ -641,6 +772,11 @@ juce::Component& KeyboardArea::entryButtons()
     place(octaveDown, 72);
     place(octaveUp, 72);
     entryStrip.setSize(x - look::size::gap, look::size::touchTarget);
+
+    // Moving the octave buttons to the synth strip makes room beside the key overview.
+    recSnap = std::make_unique<SnapButton>(workspace);
+    addAndMakeVisible(*recSnap);
+    addChildComponent(recSnap->tray);
     return entryStrip;
 }
 
@@ -660,6 +796,10 @@ void KeyboardArea::resized()
         keytar.setBounds(top.removeFromRight(look::size::touchTarget + gap).withTrimmedLeft(gap));
         octaveDown.setBounds(top.removeFromLeft(buttonWidth));
         octaveUp.setBounds(top.removeFromRight(buttonWidth));
+    }
+    if (recSnap) {
+        recSnap->setBounds(top.removeFromRight(86).withTrimmedLeft(gap));
+        recSnap->tray.setTopRightPosition(top.getRight(), top.getY());
     }
     if (scale.isVisible()) {
         constexpr int rootWidth = 66;

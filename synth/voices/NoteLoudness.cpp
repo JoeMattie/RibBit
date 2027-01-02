@@ -87,6 +87,27 @@ bool NoteLoudness::glideTo(const Note& next, const InstrumentSound& sound, doubl
     return true;
 }
 
+void NoteLoudness::followLength(const InstrumentSound& sound, double msPerStep, double ms)
+{
+    if (isRun) // Each pitch of a run keeps the Length it began with.
+        return;
+    std::size_t partIndex = 0;
+    for (std::size_t index = 0; index < mostOscillators; ++index) {
+        const auto* oscillator = sound.oscillator(index);
+        if (!oscillator)
+            continue;
+        Part& part = allParts[partIndex++];
+        if (!part.isHeldAt(ms - started))
+            continue;
+        const double length = lengthOf(*oscillator, msPerStep);
+        if (length == part.length)
+            continue;
+        part.length = length;
+        // A glide restarts Length even when the new note has only one pitch.
+        part.letGo = runStarted - started + part.length;
+    }
+}
+
 void NoteLoudness::letGoAt(double ms)
 {
     endRunAt(ms);

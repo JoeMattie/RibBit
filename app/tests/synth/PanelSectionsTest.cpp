@@ -20,6 +20,7 @@ struct PanelOnPage : test::Rig {
     {
         page.setSize(size.x, size.y);
         test::press(page, "Instrument Edit");
+        test::press(test::find<SoundList>(page, "Sounds"), "Edit");
         test::buttonNamed(page, "Arp").triggerClick(); // Or its pitches are grey, and Tab leaves them out.
         test::deliverMessages();
         deliverChanges();

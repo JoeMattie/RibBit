@@ -11,7 +11,7 @@ using namespace iconsequence::test;
 namespace {
 
 struct TurningPage : PlayedPage {
-    explicit TurningPage(Keys keysToPlay) : PlayedPage(keysToPlay) { open("Edit"); }
+    explicit TurningPage(Keys keysToPlay) : PlayedPage(keysToPlay) { editSound(); }
 
     /// Two steps down, by the mouse.
     void turnWidth()
@@ -271,7 +271,7 @@ struct KnobPage : QuickPage {
 
     void choosePan()
     {
-        click(placeOf(button("Edit")));
+        editSound();
         click(placeOf(button("Knobs")));
         click(placeOf(find<ControlTile>(page, "Output Pan")));
     }
@@ -399,7 +399,7 @@ TEST_CASE("MIDI knob lets Undo interrupt a long move and waits again after recon
 TEST_CASE("MIDI knob moves Width through its stops when the keyboard skips positions")
 {
     KnobPage rig;
-    rig.click(rig.placeOf(rig.button("Edit")));
+    rig.editSound();
     rig.click(rig.placeOf(rig.button("Knobs")));
     rig.click(rig.placeOf(find<ControlTile>(rig.page, "Sound Width")));
     for (int value : {0, 25, 50})

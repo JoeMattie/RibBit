@@ -204,7 +204,8 @@ TEST_CASE("the playing bank keeps the two-semitone shortcuts without showing two
 TEST_CASE("the 1 shortcut leaves notes alone while typing a Synth value")
 {
     HotkeyPage rig;
-    rig.clickText("Edit");
+    rig.clickButton("Instrument Edit");
+    rig.clickPickerEdit();
     auto& tune = find<ControlTile>(rig.page, "Sound Tune");
     tune.grabKeyboardFocus();
     REQUIRE(tune.hasKeyboardFocus(false));

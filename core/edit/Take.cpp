@@ -106,6 +106,8 @@ void Take::follow(int track, const StepVisit& visit)
     if (!key)
         return;
     if (!key->writtenAt) {
+        if (visit.number < key->from)
+            return;
         const bool isWritten = visit.number == key->from && canTakeNote(track, visit) && writeNote(track, visit);
         if (!isWritten || (key->until && key->getsNoStop))
             key.reset();

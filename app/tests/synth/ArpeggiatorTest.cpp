@@ -522,6 +522,7 @@ TEST_CASE("pictures of Arp without a pitch")
         PageView view{model};
         view.setSize(size.x, size.y);
         test::press(view, "Instrument Edit");
+        test::press(test::find<SoundList>(view, "Sounds"), "Edit");
         test::buttonNamed(view, "Arp").triggerClick();
         test::deliverMessages();
         const auto name = "arp-without-a-pitch-" + juce::String(size.x) + ".png";

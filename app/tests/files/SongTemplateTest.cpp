@@ -11,6 +11,8 @@
 #include "songfile/format/SongText.h"
 #include "songfile/storage/SongFile.h"
 
+#include <future>
+
 using namespace iconsequence;
 
 namespace {
@@ -46,7 +48,8 @@ struct TemplateSession {
                 .windows = std::move(fakeWindows),
                 .showInFolder = [](const juce::File&) {},
                 .moveToRecycleBin = [](const juce::File&) { return false; },
-                .shipDefaultTemplate = shipDefaultTemplate};
+                .shipDefaultTemplate = shipDefaultTemplate,
+                .browsed = {.millisecondsUntilNoAnswer = 500}};
     }
 
     template <typename Test>
@@ -300,6 +303,54 @@ TEST_CASE("missing or unreadable default template falls back cleanly to the buil
     CHECK(restarted.desk.question() == nullptr);
     CHECK(restarted.desk.file() == juce::File{});
     CHECK_FALSE(restarted.desk.hasUnsavedChanges());
+}
+
+TEST_CASE("Switching to Y reads the default template off the message thread")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto song = folders.songs.getChildFile("Custom.rib");
+    writeSongFile(song, customTemplateSong("Custom", "Bo", 148));
+    TemplateSession session{folders, disk.folder.getChildFile("test.settings")};
+    session.desk.setDefaultTemplate(song);
+    const auto readOnScreen = std::make_shared<std::atomic<bool>>(false);
+    session.spareDisk.beforeRead = [path = pathTo(song), readOnScreen](const auto& file) -> std::optional<DiskResult> {
+        if (file == path && juce::MessageManager::getInstance()->isThisTheMessageThread())
+            *readOnScreen = true;
+        return std::nullopt;
+    };
+    session.desk.show(WhichSong::b);
+    REQUIRE(session.waitUntil([&] { return session.desk.songInView() == WhichSong::b; }));
+    CHECK(session.app.editor.song().tempo == Tempo{148});
+    CHECK_FALSE(readOnScreen->load());
+}
+
+TEST_CASE("New can be cancelled while the default template drive is stalled")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto song = folders.songs.getChildFile("Custom.rib");
+    writeSongFile(song, customTemplateSong("Custom", "Bo", 148));
+    TemplateSession session{folders, disk.folder.getChildFile("test.settings")};
+    session.desk.setDefaultTemplate(song);
+    std::promise<void> resume;
+    const auto entered = std::make_shared<std::atomic<bool>>(false);
+    const auto ready = resume.get_future().share();
+    session.spareDisk.beforeRead = [path = pathTo(song), entered, ready](const auto& file) -> std::optional<DiskResult> {
+        if (file == path) {
+            *entered = true;
+            ready.wait();
+        }
+        return std::nullopt;
+    };
+    session.desk.newSong();
+    REQUIRE(session.waitUntil([&] { return entered->load(); }));
+    REQUIRE(session.waitUntil([&] { return session.desk.question() != nullptr; }));
+    REQUIRE(session.desk.question()->answers.at(1).label == "Do not open");
+    session.desk.answer(1, session.desk.questionNumber());
+    CHECK(session.desk.canChangeSongs());
+    CHECK(session.app.editor.song().tempo == Tempo{120});
+    resume.set_value();
 }
 
 TEST_CASE("first run ships _template.rib without overwriting user edits")
