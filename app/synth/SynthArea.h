@@ -28,7 +28,6 @@ public:
 
 private:
     void refresh();
-    void openPage(SynthPage::Shows);
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
     void modeChanged() override { refresh(); }
 
@@ -47,7 +46,7 @@ private:
                          "its tempo, and exported files are at full speed"};
     ReverseButton reverse;
     SafePointer<SynthPage> editor;
-    ViewButton edit{"", "Edit", "Instrument Edit", "Opens every control of this instrument"};
+    ViewButton edit{"", "Edit", "Instrument Edit", "Show or hide the sound picker"};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthArea)
 };

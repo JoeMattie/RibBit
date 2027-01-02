@@ -352,8 +352,7 @@ TEST_CASE("a click that the page refuses changes nothing, not even for somebody 
     }
     SUBCASE("a value of the synth")
     {
-        rig.button("Edit").onClick();
-        rig.settle();
+        rig.editSound();
         test::find<ControlTile>(rig.page, "Sound Tune").keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
     }
     rig.settle();

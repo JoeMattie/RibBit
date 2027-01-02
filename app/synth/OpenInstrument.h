@@ -239,6 +239,7 @@ public:
     // What the list calls that preset, because every button works on it. After Undo, or when the drive has refused a
     // new name, the instrument itself can be called something else. Its own name when it belongs to no preset.
     juce::String shownName() const;
+    juce::String soundLabel() const;
     bool differsFromPreset() const;
     bool hasStartingSound() const; // The one of a new song. Nobody has chosen a sound yet.
     // Whether the instrument is this preset, and nobody has changed it since.

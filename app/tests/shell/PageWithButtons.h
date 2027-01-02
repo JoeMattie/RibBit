@@ -35,6 +35,14 @@ struct PageWithButtons : Rig {
         auto& button = find(page, title);
         clickAt(button, button.getLocalBounds().toFloat().getCentre());
     }
+    void clickPickerEdit()
+    {
+        auto& list = find<juce::Component>(page, "Sounds");
+        for (auto* button : all<juce::Button>())
+            if (list.isParentOf(button) && button->getButtonText() == "Edit" && button->isShowing())
+                return clickAt(*button, button->getLocalBounds().toFloat().getCentre());
+        FAIL("No Edit button in the picker");
+    }
     // As a second finger does, beside the mouse, which may still hold something.
     void touchButton(const juce::String& title)
     {

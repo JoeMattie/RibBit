@@ -1042,6 +1042,13 @@ juce::String OpenInstrument::shownName() const
     return nameOf(number().value());
 }
 
+juce::String OpenInstrument::soundLabel() const
+{
+    if (isEmptySlot())
+        return "Choose a sound";
+    return shownName() + (differsFromPreset() ? " (changed)" : "");
+}
+
 // Of those that the song keeps, only the one with exactly this name. A song from elsewhere can have others that differ
 // from it only in capitals.
 std::vector<PresetList::Entry> OpenInstrument::allNamedLike(const Instrument& instrument) const
