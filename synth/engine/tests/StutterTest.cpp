@@ -264,3 +264,20 @@ TEST_CASE("stutter screen follows the captured right channel, repeat, Reverse, C
     effect.end();
     CHECK_FALSE(effect.picture());
 }
+
+TEST_CASE("Stutter fills use recent audio immediately after a long Hold")
+{
+    Stutter fill{.length = StutterLength{10}, .every = StutterEvery{1}, .hold = true};
+    EffectChain chain(sampleRate, step, 1);
+    chain.makeRoomFor(MasterPlaces{fill});
+    for (int n = 0; n < 68; ++n) {
+        fill.hold = n < 64;
+        const PlaceInPattern here{.step = n, .nextStep = n + 1, .goesOn = true, .stretch = 1,
+            .shuffle = Shuffle{0}, .ticks = {std::int64_t{n} * step * ticksPerStep, ticksPerStep, step}};
+        Sound left(step, static_cast<float>(n) / 100);
+        Sound right = left;
+        chain.letThrough({left, right}, chainOf(MasterPlaces{fill}), step, here);
+        if (n == 65 || n == 67)
+            CHECK(left[step / 2] == doctest::Approx(static_cast<float>(n - 4) / 100));
+    }
+}

@@ -44,6 +44,7 @@ private:
         int head = 0;
         int recorded = 0;
         int captured = 0;
+        int saved = 0;
         int length = 0; ///< A nonzero length freezes the last slice in the ring.
         double phase = 0;
         int elapsed = 0;
@@ -62,6 +63,7 @@ private:
 
     bool wantsSlice(const PlaceInPattern& place);
     void process(Lane& lane, Frame* ring, StereoBlock sound, bool repeat, int untilEnd);
+    Frame capturedFrame(const Lane& lane, const Frame* ring, int offset) const;
     Frame read(Lane& lane, const Frame* ring);
 
     std::size_t slot;
