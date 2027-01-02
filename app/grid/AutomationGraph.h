@@ -17,7 +17,8 @@ public:
         auto operator<=>(const CurveId&) const = default;
     };
     struct Curve {
-        CurveId id() const { return {points.front().slot.track, target}; }
+        CurveId id() const { return {track, target}; }
+        int track;
         std::size_t target; // Playback control number, resolved in the current row.
         juce::String name;
         juce::Colour colour;
@@ -28,6 +29,8 @@ public:
     AutomationGraph(AppContext&, GridArea&);
     ~AutomationGraph() override;
     std::function<void()> onClose;
+    std::function<void(std::size_t)> onReveal;
+    void preview(const ControlName&, const std::optional<ControlValue>&);
     const std::vector<Curve>& curves() const { return lines; }
     std::optional<CurveId> selectedCurve() const { return selected; }
     std::optional<std::size_t> selectedTarget() const { return selected ? std::optional{selected->target} : std::nullopt; }
