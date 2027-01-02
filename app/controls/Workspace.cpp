@@ -1459,12 +1459,12 @@ void Workspace::settleArp(const WaitingKeys::Answer& answer)
         joinArp(answer.next);
     }
     arpKeys.goOnFrom(heardNow);
+    tellHeldArp(); // A new melody note needs the chord that just ended.
     const ArpKeys& now = waitingArpKeys.isEmpty() ? arpKeys : waitingArpKeys;
     if (now.isHeld())
         held.soundTogether(now.presses(), arpTrack, soundingArp(now), false, visit);
     if (visit)
         goOnWiping();
-    tellHeldArp();
 }
 
 void Workspace::joinArp(const WaitingKeys::Keys& keys)
