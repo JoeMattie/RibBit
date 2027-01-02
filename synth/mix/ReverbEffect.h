@@ -186,7 +186,7 @@ private:
     HeardReverb settings = asHeard(Reverb{});
     double gap = 0; ///< In seconds.
     bool isHeld = false;
-    bool keepsSoundOut = false; ///< Something plays, but the gate is shut and nothing rings.
+    int blockedFramesLeft = 0; ///< Keep fading in across zero crossings of a sound the gate kept out.
 
     ReadLines entrance; ///< The left and the right side.
     ReadLines rounds;   ///< One line for each echo that goes round.

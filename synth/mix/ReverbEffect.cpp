@@ -372,7 +372,7 @@ void ReverbEffect::follow(const HeardReverb& reverb, double stepFrames)
     if (!isSilent())
         return;
     arrive();
-    if (isHeld || !keepsSoundOut) // It must not jump open in the middle of a tone, or that would click.
+    if (isHeld || blockedFramesLeft == 0) // It must not jump open in the middle of a tone, or that would click.
         gate.arrive();
 }
 
@@ -451,7 +451,7 @@ void ReverbEffect::addTo(StereoBlock out, StereoBlock in, std::span<const float>
     };
     for (int done = 0; done < frames;) {
         if (isSilent() && (isClosed() || isQuiet(done))) {
-            keepsSoundOut = !isQuiet(done);
+            blockedFramesLeft = isQuiet(done) ? std::max(0, blockedFramesLeft - 1) : gateFrames;
             gate.next();
             if (!duck.isOff())
                 duck.next(played, static_cast<std::size_t>(done));
@@ -477,7 +477,7 @@ int ReverbEffect::framesAtOnce()
 void ReverbEffect::clear()
 {
     forgetSound();
-    keepsSoundOut = false;
+    blockedFramesLeft = 0;
     duck = Duck(sampleRate);
 }
 
