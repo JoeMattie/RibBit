@@ -5,6 +5,7 @@
 
 #include "../shell/PageWithButtons.h"
 #include "grid/AutomationGraph.h"
+#include "keyboard/Piano.h"
 #include "../HiddenWindow.h"
 #include "../Messages.h"
 #include "../controls/Rig.h"
@@ -1070,4 +1071,52 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
     rig.workspace.tapSlot({1, 3});
     CHECK(curves.size() == 5);
     server.stop();
+}
+
+TEST_CASE("Piano plays the instrument selected in Instrument Edit with or without FX Shelf")
+{
+    test::PageWithButtons rig;
+    auto& server = rig.model.mcp();
+    REQUIRE(server.startOnPort(0));
+    int request = 0;
+    const auto call = [&](const char* tool, const char* args) {
+        CAPTURE(tool);
+        CAPTURE(args);
+        const auto result = callTool(server.boundPort(), ++request, tool, args);
+        REQUIRE(result["error"].isVoid());
+        REQUIRE_FALSE(static_cast<bool>(result["result"]["isError"]));
+        rig.deliverChanges();
+    };
+    for (int i = 2; i <= 6; ++i)
+        call("create_instrument", "{}");
+    call("set_instrument_params", R"({"instrument":4,"sound_volume":0})");
+    call("select_track", R"({"track":4})");
+    call("select_instrument", R"({"instrument":4})");
+    SUBCASE("Choose before opening the editor")
+    {
+        call("select_instrument", R"({"instrument":6})");
+        rig.clickButton("Instrument Edit");
+        REQUIRE(rig.workspace.instrumentForEditing().value() == 6);
+        rig.clickButton("Piano");
+    }
+    SUBCASE("Choose in the editor")
+    {
+        call("set_view", R"({"view":"instruments"})");
+        call("select_instrument", R"({"instrument":6})");
+        REQUIRE(rig.workspace.instrumentForEditing().value() == 6);
+        SUBCASE("Piano button") { rig.clickButton("Piano"); }
+        SUBCASE("Piano over MCP") { call("set_view", R"({"view":"piano"})"); }
+        SUBCASE("FX Shelf then Piano")
+        {
+            rig.clickButton("FX Shelf");
+            CHECK(rig.workspace.instrument().value() == 6);
+            rig.clickButton("Piano");
+        }
+    }
+    CHECK(rig.workspace.instrument().value() == 6);
+    rig.workspace.setWriting(false);
+    auto& keys = test::find<Piano>(rig.page, "Piano keys");
+    keys.touch(0, Pitch{60});
+    CHECK(rig.process(2048) > 0.0001f);
+    keys.lift(0);
 }
