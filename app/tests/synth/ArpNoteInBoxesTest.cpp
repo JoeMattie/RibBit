@@ -239,6 +239,30 @@ TEST_CASE("a number that somebody is typing for a note goes nowhere after anothe
     CHECK(rig.app.editor.song() == before);
 }
 
+TEST_CASE("two fingers on an arp pitch and a sound control share one Undo step")
+{
+    BoxesRig rig;
+    rig.click(arpSlot);
+    const auto before = rig.app.editor.song();
+    const auto steps = undoStepsIn(rig.app.editor);
+    Pointer pitch{*rig.tile("arpeggio_2")};
+    Pointer sound{*rig.tile("cutoff")};
+    pitch.press();
+    sound.press();
+    for (int i = 0; i < 3; ++i) {
+        pitch.moveBy(0, -10);
+        sound.moveBy(0, 10);
+    }
+    pitch.release();
+    sound.release();
+    rig.settle();
+    REQUIRE(rig.chordAt(arpSlot) != arpOf(majorChord));
+    REQUIRE(rig.sound() != rig.soundBefore);
+    CHECK(undoStepsIn(rig.app.editor) == steps + 1);
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == before);
+}
+
 TEST_CASE("a drag of another control goes on while an arp note is selected, and stays one undo step")
 {
     BoxesRig rig;
