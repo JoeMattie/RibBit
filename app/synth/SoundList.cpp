@@ -206,7 +206,7 @@ void SoundList::resized()
     auto area = getLocalBounds();
     side.setBounds(area.removeFromRight(Shelf::sideWidth));
     area.removeFromRight(2 * look::size::gap);
-    // Four columns keep all seven families in view alongside This song, Defaults and Custom 1.
+    // Four columns keep all seven families in view alongside This song and Custom 1.
     folders->setBounds(area.removeFromLeft(instrument.presets().hasFactoryFolders() ? 445 : Shelf::foldersWidth));
     area.removeFromLeft(Shelf::gapBetweenShelves);
     if (instruments->isVisible()) {
@@ -242,7 +242,7 @@ void SoundList::showFolders()
 {
     const auto all = instrument.presets().folders();
     if (std::ranges::find(all, chosen) == all.end())
-        chosen = SoundFolder{};
+        chosen = *std::ranges::find(all, SoundFolder::Kind::defaults, &SoundFolder::kind);
     const auto folderOn = [](const auto& button) { return static_cast<const FolderButton&>(*button).folder; };
     if (!std::ranges::equal(folders->all(), all, {}, folderOn)) {
         Shelf::Buttons buttons;

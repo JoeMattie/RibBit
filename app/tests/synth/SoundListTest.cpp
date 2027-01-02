@@ -323,7 +323,7 @@ TEST_CASE("Factory folders preview every sound and select it on release without 
     auto mine = ownSound(0);
     mine.name = first.name;
     REQUIRE(own.save({mine, "Kick"}).ok());
-    PresetList presets{builtInPresets(), own, rig.app, factoryFolders()};
+    PresetList presets{factoryFolders(), own, rig.app};
     OpenInstrument instrument{rig.app, controlTable(), presets};
     SynthPage page{rig.app, instrument, SynthPage::Shows::sounds};
     page.setSize(1248, 169);
@@ -332,9 +332,9 @@ TEST_CASE("Factory folders preview every sound and select it on release without 
     REQUIRE_FALSE(presets.problemWithFolderName("Lead"));
     const auto folders = ListRig::buttonsIn(*viewsIn(page).at(0));
     REQUIRE(ListRig::namesOn(folders)
-            == "This song, Defaults, Kick, Snare, Hat, Crash, Bass, Lead, Pad, Custom 1, Kick (yours)");
+            == "This song, Kick, Snare, Hat, Crash, Bass, Lead, Pad, Custom 1, Kick (yours)");
     auto time = juce::Time::currentTimeMillis();
-    size_t index = 2;
+    size_t index = 1;
     for (const auto family :
          {Family::kick, Family::snare, Family::hat, Family::crash, Family::bass, Family::lead, Family::pad}) {
         auto& folder = *folders.at(index++);
@@ -389,7 +389,7 @@ TEST_CASE("a factory folder and both user folders have distinct names even when 
     OwnPresetsInMemory own;
     REQUIRE(own.save({ownSound(0), "Kick"}).ok());
     REQUIRE(own.save({ownSound(1), "Kick (yours)"}).ok());
-    PresetList presets{builtInPresets(), own, rig.app, factoryFolders()};
+    PresetList presets{factoryFolders(), own, rig.app};
     OpenInstrument instrument{rig.app, controlTable(), presets};
     SynthPage page{rig.app, instrument, SynthPage::Shows::sounds};
     page.setSize(1248, 169);

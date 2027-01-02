@@ -11,10 +11,10 @@
 
 using namespace iconsequence;
 
-TEST_CASE("Factory Kick has thirty-two distinct one-shots")
+TEST_CASE("Factory Kick has 33 distinct one-shots")
 {
     const auto& kicks = factoryPresets(Family::kick);
-    REQUIRE(kicks.size() == 32);
+    REQUIRE(kicks.size() == 33);
     CHECK(factoryDefault(Family::kick).name == "Iron Heel");
 
     std::vector<std::vector<float>> hits;

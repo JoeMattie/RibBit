@@ -72,7 +72,7 @@ TEST_CASE("the list of sounds has the folders on the left, the sounds beside the
     for (const auto size : sizes) {
         CAPTURE(size.x);
         ListPage rig{size};
-        const auto folder = rig.areaOf("Defaults"), sound = rig.areaOf("My Bass");
+        const auto folder = rig.areaOf("Kick"), sound = rig.areaOf("My Bass");
         const auto edit = rig.areaOf("Edit"), newFolder = rig.areaOf("New folder");
         const auto rename = rig.areaOf("Rename"), remove = rig.areaOf("Delete");
         CHECK(rig.areaOf("This song").getX() < size.x / 20);
@@ -107,7 +107,7 @@ TEST_CASE("Tab goes through the folders, then the sounds, then the buttons besid
                 way.add(button->getButtonText());
             rig.type(juce::KeyPress{juce::KeyPress::tabKey});
         }
-        CHECK(way.joinIntoString(", ") == "This song, Defaults, Kick, Snare, Hat, Crash, Bass, Lead, Pad, Custom 1, "
+        CHECK(way.joinIntoString(", ") == "This song, Kick, Snare, Hat, Crash, Bass, Lead, Pad, Custom 1, "
                                           "Low, My Bass, Edit, New folder, Rename, Delete");
     }
 }

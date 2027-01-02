@@ -221,7 +221,7 @@ TEST_CASE("Rename says which sound gets another name, also while another folder 
     rig.settle();
     rig.press(page, "Hard");
     rig.press(page, "Bass");
-    rig.press(page, "Defaults");
+    rig.press(page, "Lead");
     rig.press(page, "Rename");
     auto& line = *test::find<juce::TextEditor>(page.titleRow(), "Name of the sound").getParentComponent();
     CHECK(test::find<juce::Label>(line, "").getText() == juce::String::fromUTF8("Renames “Bass” in Hard."));
@@ -275,9 +275,9 @@ TEST_CASE("pictures of sounds in folders")
     rig.app.ownPresets.changes.sendChangeMessage();
     rig.settle();
     save("4-forty-sounds");
-    rig.press(page, "Defaults");
-    rig.press(page, "Kick");
-    save("5-defaults");
+    rig.press(page, "Snare");
+    rig.press(page, "Clap");
+    save("5-snare");
     rig.press(page.titleRow(), "Save as");
     save("6-save-as");
     rig.press(page.titleRow(), "Save");

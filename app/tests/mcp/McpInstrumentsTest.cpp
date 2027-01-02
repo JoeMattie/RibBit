@@ -591,27 +591,41 @@ TEST_CASE("MCP reads and writes custom drawn waveforms with Undo/Redo and Instru
     server.stop();
 }
 
-TEST_CASE("MCP browses and loads all 424 factory presets across the 7 folders with Undo/Redo")
+TEST_CASE("MCP browses and loads all 445 factory presets across the 7 folders with Undo/Redo")
 {
     test::Rig rig;
     auto& server = rig.model.mcp();
     REQUIRE(server.startOnPort(0));
     const int port = server.boundPort();
 
+    const auto all = expectOk(callToolJson(port, 4, "list_presets", "{}"));
+    CHECK(all["presets"].size() == 445);
+    REQUIRE(all["folders"].isArray());
+    for (const auto& folder : *all["folders"].getArray())
+        CHECK(folder["name"] != "Defaults");
+
     const auto listed = expectOk(callToolJson(port, 1, "list_presets", R"({"source":"factory"})"));
-    CHECK(static_cast<int>(listed["totalCount"]) == 424);
-    CHECK(static_cast<int>(listed["factoryTotal"]) == 424);
+    CHECK(static_cast<int>(listed["totalCount"]) == 445);
+    CHECK(static_cast<int>(listed["factoryTotal"]) == 445);
     REQUIRE(listed["folders"].size() == 7);
-    REQUIRE(listed["presets"].size() == 424);
+    REQUIRE(listed["presets"].size() == 445);
+    int position = 0;
+    for (const auto& family : factoryFolders()) {
+        for (const auto& preset : family.presets) {
+            const auto& item = listed["presets"][position++];
+            CHECK(item["name"] == juce::String{preset.sound.name});
+            CHECK(item["folder"] == family.name);
+        }
+    }
 
     const std::array<std::pair<const char*, int>, 7> expectedFolders{{
-        {"Kick", 32},
-        {"Snare", 32},
-        {"Hat", 32},
-        {"Crash", 48},
-        {"Bass", 104},
-        {"Lead", 104},
-        {"Pad", 72},
+        {"Kick", 33},
+        {"Snare", 34},
+        {"Hat", 33},
+        {"Crash", 49},
+        {"Bass", 107},
+        {"Lead", 113},
+        {"Pad", 76},
     }};
 
     for (int i = 0; i < 7; ++i) {
@@ -621,15 +635,23 @@ TEST_CASE("MCP browses and loads all 424 factory presets across the 7 folders wi
 
     // Filter by folder (case-insensitive) and query
     const auto bassOnly = expectOk(callToolJson(port, 2, "list_presets", R"({"source":"factory","folder":"bass"})"));
-    CHECK(static_cast<int>(bassOnly["totalCount"]) == 104);
+    CHECK(static_cast<int>(bassOnly["totalCount"]) == 107);
 
     const auto queryFiltered =
         expectOk(callToolJson(port, 3, "list_presets", R"({"source":"factory","folder":"Kick","query":"Iron Heel"})"));
     REQUIRE(static_cast<int>(queryFiltered["totalCount"]) == 1);
     CHECK(queryFiltered["presets"][0]["name"] == "Iron Heel");
 
-    // Load a preset from each of the 7 factory folders over HTTP and verify live song mutation + Undo/Redo
     int reqId = 10;
+    for (const auto& preset : builtInPresets()) {
+        const juce::String args = R"({"name":")" + juce::String{preset.sound.name} + R"(","instrument":1})";
+        const auto loaded = expectOk(callToolJson(port, reqId++, "load_preset", args));
+        CHECK(loaded["source"] == "factory");
+        CHECK(loaded["folder"] != "Defaults");
+        CHECK(loaded["name"] == juce::String{preset.sound.name});
+    }
+
+    // Load a preset from each of the 7 factory folders over HTTP and verify live song mutation + Undo/Redo
     for (const auto& folder : factoryFolders()) {
         const auto& preset = folder.presets.front();
         const juce::String args = R"({"source":"factory","folder":")" + juce::String(folder.name) + R"(","name":")" +
@@ -687,11 +709,15 @@ TEST_CASE("MCP browses and loads all 424 factory presets across the 7 folders wi
             const auto* out = std::get_if<ToolOutput>(&res);
             REQUIRE(out != nullptr);
             REQUIRE_FALSE(out->isError);
-            CHECK(rig.app.editor.song().findInstrument(InstrumentNumber{1})->name == preset.sound.name);
+            const auto* loaded = rig.app.editor.song().findInstrument(InstrumentNumber{1});
+            REQUIRE(loaded != nullptr);
+            auto expected = preset.sound;
+            expected.colour = loaded->colour;
+            CHECK(*loaded == expected);
             ++loadedCount;
         }
     }
-    CHECK(loadedCount == 424);
+    CHECK(loadedCount == 445);
 
     server.stop();
 }

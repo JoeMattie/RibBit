@@ -4,6 +4,7 @@
 #include "files/SynthRules.h"
 #include "shell/Picture.h"
 #include "synth/SynthPage.h"
+#include "synth/instruments/Factory.h"
 
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
@@ -157,7 +158,7 @@ TEST_CASE("going through the list never stops, and the message is always about t
     CHECK(rig.openSound() == onlyNumber);
     CHECK(rig.message() == newerWords);
     rig.step("Next sound");
-    CHECK(rig.openSound() == toText(builtInPresets().front().sound.name));
+    CHECK(rig.openSound() == toText(factoryPresets(Family::kick).front().sound.name));
     CHECK(rig.message().isEmpty());
 
     rig.choose(fourWaves);
