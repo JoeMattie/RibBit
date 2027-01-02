@@ -591,7 +591,7 @@ TEST_CASE("MCP reads and writes custom drawn waveforms with Undo/Redo and Instru
     server.stop();
 }
 
-TEST_CASE("MCP browses and loads all 445 factory presets across the 7 folders with Undo/Redo")
+TEST_CASE("MCP browses and loads all 461 factory presets across the 8 folders with Undo/Redo")
 {
     test::Rig rig;
     auto& server = rig.model.mcp();
@@ -599,16 +599,16 @@ TEST_CASE("MCP browses and loads all 445 factory presets across the 7 folders wi
     const int port = server.boundPort();
 
     const auto all = expectOk(callToolJson(port, 4, "list_presets", "{}"));
-    CHECK(all["presets"].size() == 445);
+    CHECK(all["presets"].size() == 461);
     REQUIRE(all["folders"].isArray());
     for (const auto& folder : *all["folders"].getArray())
         CHECK(folder["name"] != "Defaults");
 
     const auto listed = expectOk(callToolJson(port, 1, "list_presets", R"({"source":"factory"})"));
-    CHECK(static_cast<int>(listed["totalCount"]) == 445);
-    CHECK(static_cast<int>(listed["factoryTotal"]) == 445);
-    REQUIRE(listed["folders"].size() == 7);
-    REQUIRE(listed["presets"].size() == 445);
+    CHECK(static_cast<int>(listed["totalCount"]) == 461);
+    CHECK(static_cast<int>(listed["factoryTotal"]) == 461);
+    REQUIRE(listed["folders"].size() == 8);
+    REQUIRE(listed["presets"].size() == 461);
     int position = 0;
     for (const auto& family : factoryFolders()) {
         for (const auto& preset : family.presets) {
@@ -618,24 +618,25 @@ TEST_CASE("MCP browses and loads all 445 factory presets across the 7 folders wi
         }
     }
 
-    const std::array<std::pair<const char*, int>, 7> expectedFolders{{
+    const std::array<std::pair<const char*, int>, 8> expectedFolders{{
         {"Kick", 33},
         {"Snare", 34},
         {"Hat", 33},
         {"Crash", 49},
-        {"Bass", 107},
-        {"Lead", 113},
-        {"Pad", 76},
+        {"Bass", 105},
+        {"Lead", 107},
+        {"Pad", 36},
+        {"Arp", 64},
     }};
 
-    for (int i = 0; i < 7; ++i) {
+    for (int i = 0; i < 8; ++i) {
         CHECK(listed["folders"][i]["name"] == expectedFolders[static_cast<std::size_t>(i)].first);
         CHECK(static_cast<int>(listed["folders"][i]["count"]) == expectedFolders[static_cast<std::size_t>(i)].second);
     }
 
     // Filter by folder (case-insensitive) and query
     const auto bassOnly = expectOk(callToolJson(port, 2, "list_presets", R"({"source":"factory","folder":"bass"})"));
-    CHECK(static_cast<int>(bassOnly["totalCount"]) == 107);
+    CHECK(static_cast<int>(bassOnly["totalCount"]) == 105);
 
     const auto queryFiltered =
         expectOk(callToolJson(port, 3, "list_presets", R"({"source":"factory","folder":"Kick","query":"Iron Heel"})"));
@@ -651,7 +652,7 @@ TEST_CASE("MCP browses and loads all 445 factory presets across the 7 folders wi
         CHECK(loaded["name"] == juce::String{preset.sound.name});
     }
 
-    // Load a preset from each of the 7 factory folders over HTTP and verify live song mutation + Undo/Redo
+    // Load a preset from each factory folder over HTTP and verify live song mutation + Undo/Redo
     for (const auto& folder : factoryFolders()) {
         const auto& preset = folder.presets.front();
         const juce::String args = R"({"source":"factory","folder":")" + juce::String(folder.name) + R"(","name":")" +
@@ -668,12 +669,12 @@ TEST_CASE("MCP browses and loads all 445 factory presets across the 7 folders wi
         CHECK(current->isDrum == preset.sound.isDrum);
     }
 
-    // Undo restores the previous loaded preset (Lead -> Pad -> Lead)
-    const auto padName = rig.app.editor.song().findInstrument(InstrumentNumber{1})->name;
+    // Undo restores the previous loaded preset (Pad -> Arp -> Pad)
+    const auto arpName = rig.app.editor.song().findInstrument(InstrumentNumber{1})->name;
     expectOk(callToolJson(port, reqId++, "undo"));
-    CHECK(rig.app.editor.song().findInstrument(InstrumentNumber{1})->name != padName);
+    CHECK(rig.app.editor.song().findInstrument(InstrumentNumber{1})->name != arpName);
     expectOk(callToolJson(port, reqId++, "redo"));
-    CHECK(rig.app.editor.song().findInstrument(InstrumentNumber{1})->name == padName);
+    CHECK(rig.app.editor.song().findInstrument(InstrumentNumber{1})->name == arpName);
 
     // Load preset with create: true appends a new instrument
     const int beforeCount = static_cast<int>(rig.app.editor.song().instruments.size());
@@ -717,7 +718,7 @@ TEST_CASE("MCP browses and loads all 445 factory presets across the 7 folders wi
             ++loadedCount;
         }
     }
-    CHECK(loadedCount == 445);
+    CHECK(loadedCount == 461);
 
     server.stop();
 }

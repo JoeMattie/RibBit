@@ -143,19 +143,22 @@ TEST_CASE("Every factory folder has exact counts, preserved Test 81 names, and v
                 "Brass Knock", "Chrome Bite", "Tin Clack", "Glass Chip", "Wire Rattle", "Hollow Tick", "Bright Sizzle",
                 "Loose Chain", "Half Open", "Air Brush", "Dark Wash", "Open Brass", "Long Shimmer"}},
         ExpectedFolder{"Crash", Family::crash, 49, true, {"Bronze Crash"}},
-        ExpectedFolder{"Bass", Family::bass, 107, false,
+        ExpectedFolder{"Bass", Family::bass, 105, false,
             {"Velvet Bass", "Pure Sub", "Hollow Square", "Muted Thumb", "Rubber Pluck", "Glass String", "Picked Saw",
                 "Pinched Pulse", "Brass Steps", "Reed Growl", "Organ Pedal", "Choir Bloom", "Ripped Cone", "Acid Snap",
                 "Rising Wah", "Slow Swell", "Tremolo Throb", "Rolling Filter", "Detuned Drift", "Falling Sub", "Synth Glide"}},
-        ExpectedFolder{"Lead", Family::lead, 113, false,
+        ExpectedFolder{"Lead", Family::lead, 107, false,
             {"Copper Saw", "Hollow Reed", "Glass Pin", "Arcade Pulse", "Velvet Fifth", "Neon Brass", "Rain Drop",
                 "Thin Wire", "Twin Peaks", "Paper Flute", "Chrome Bell", "Nasal Buzz", "Soft Beacon", "Electric Bow",
                 "Stair Crunch", "Amber Pluck", "Ghost Whistle", "Split Octave", "Radar Sweep", "Burning Saw", "Chiptune Pulse"}},
-        ExpectedFolder{"Pad", Family::pad, 76, false,
+        ExpectedFolder{"Pad", Family::pad, 36, false,
             {"Velvet Strings", "Glass Choir", "Low Lantern", "Reed Swell", "Silver Fifth", "Soft Organ",
                 "Breathing Brass", "Distant Bells", "Hollow Flutes", "Trembling Silk", "Frosted Pulse", "Wind Pipes",
                 "Tape Choir", "Deep Current", "Spinning Glass", "Bit Veil", "Muted Horns", "Cathedral Air",
                 "Copper Halo", "Fading Stars"}},
+        ExpectedFolder{"Arp", Family::arp, 64, false,
+            {"Stepped Arp", "Octave Runner", "Pixel Arp", "Minor Arp", "Octave Arp", "Signal Flag",
+                "Chip Major", "Slow Lantern", "Arcade Major", "Arcade Minor"}},
     };
 
     const auto folders = factoryFolders();
@@ -235,9 +238,26 @@ TEST_CASE("Every factory folder has exact counts, preserved Test 81 names, and v
     }
     MESSAGE("Total presets=" << total << " peak=[" << overallMinPeak << ", " << overallMaxPeak << "] rms=["
                              << overallMinRms << ", " << overallMaxRms << "]");
-    CHECK(total == 445);
+    CHECK(total == 461);
     for (const auto& preset : builtInPresets()) {
         CAPTURE(preset.sound.name);
         CHECK(std::ranges::count_if(previous, [&](const Instrument* sound) { return *sound == preset.sound; }) == 1);
+    }
+}
+
+TEST_CASE("Factory Arp collects every sound with its arpeggiator enabled")
+{
+    const auto folders = factoryFolders();
+    REQUIRE(folders.size() == 8);
+    REQUIRE(std::string_view(folders.back().name) == "Arp");
+    REQUIRE(folders.back().presets.size() == 64);
+    for (const auto& folder : folders) {
+        for (const auto& preset : folder.presets) {
+            CAPTURE(preset.sound.name);
+            const auto& controls = preset.sound.controls;
+            const auto arp = controls.find("arpeggio");
+            const bool enabled = arp != controls.end() && arp->second == ControlValue{"on"};
+            CHECK(enabled == (&folder == &folders.back()));
+        }
     }
 }

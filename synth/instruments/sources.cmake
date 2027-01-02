@@ -2,6 +2,7 @@ set(sources
     Chords.cpp
     ControlTable.cpp
     Factory.cpp
+    FactoryArp.cpp
     FactoryBass.cpp
     FactoryCrash.cpp
     FactoryHat.cpp

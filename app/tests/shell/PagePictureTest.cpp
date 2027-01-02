@@ -1661,3 +1661,40 @@ TEST_CASE("Rec Snap pulls out beside the piano and accepts a drag or a keyboard 
         CHECK(rig.workspace.recSnap() == RecSnap::four);
     }
 }
+
+TEST_CASE("Arp fits on the shelf and scrolls to the last sound")
+{
+    for (const auto& [width, height] : {std::pair{960, 600}, {1280, 800}}) {
+        CAPTURE(width);
+        PageWithNotes rig;
+        auto& page = *rig.page;
+        page.setSize(width, height);
+        HiddenWindow window{page};
+        auto time = juce::Time::currentTimeMillis();
+        const auto press = [&](juce::Button& button) {
+            window.click(button, time += 1000);
+            deliverMessages();
+        };
+        press(find(page, "Sound: " + juce::String{rig.app.editor.song().instruments.front().name}));
+        auto& folder = find(page, "Factory folder Arp");
+        auto* folders = folder.findParentComponentOfClass<juce::Viewport>();
+        REQUIRE(folders != nullptr);
+        REQUIRE(folders->getViewArea().contains(folder.getBounds()));
+        press(folder);
+        REQUIRE(folder.getToggleState());
+        const auto size = "-" + juce::String(width) + "x" + juce::String(height);
+        keepToLookAt(page, "arp-first" + size);
+        const auto families = factoryFolders();
+        const auto& sounds = families.back().presets;
+        auto& last = buttonThatSays(page, juce::String{sounds.back().sound.name});
+        auto* view = last.findParentComponentOfClass<juce::Viewport>();
+        REQUIRE(view != nullptr);
+        REQUIRE_FALSE(view->getViewArea().contains(last.getBounds()));
+        view->setViewPosition(0, last.getY());
+        deliverMessages();
+        REQUIRE(view->getViewArea().contains(last.getBounds()));
+        keepToLookAt(page, "arp-last" + size);
+        press(last);
+        CHECK(rig.app.editor.song().instruments.front().name == sounds.back().sound.name);
+    }
+}
