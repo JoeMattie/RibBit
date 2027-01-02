@@ -369,3 +369,20 @@ TEST_CASE("Factory folders cannot receive writes destined for a matching user fo
     REQUIRE(rig.own.all().size() == 1);
     CHECK(rig.own.all().front().sound.name == "Mine 1");
 }
+
+TEST_CASE("a factory folder and both user folders have distinct names even when one ends in (yours)")
+{
+    test::Rig rig;
+    OwnPresetsInMemory own;
+    REQUIRE(own.save({ownSound(0), "Kick"}).ok());
+    REQUIRE(own.save({ownSound(1), "Kick (yours)"}).ok());
+    PresetList presets{builtInPresets(), own, rig.app, factoryFolders()};
+    OpenInstrument instrument{rig.app, controlTable(), presets};
+    SynthPage page{rig.app, instrument, SynthPage::Shows::sounds};
+    page.setSize(1248, 169);
+    test::deliverMessages();
+    const auto folders = ListRig::buttonsIn(*viewsIn(page).at(0));
+    REQUIRE(folders.size() >= 2);
+    CHECK(folders[folders.size() - 2]->getButtonText() == "Kick (yours 2)");
+    CHECK(folders.back()->getButtonText() == "Kick (yours)");
+}
