@@ -46,3 +46,34 @@ test('smooth wheel and trackpad distances keep both axes at JUCE point speed', (
     assert.deepEqual(wheel(120, -30), [-120 / 512, 30 / 512, true]);
     assert.deepEqual(wheel(0, -375), [0, 375 / 512, true]);
 });
+
+test('only a handled modified press owns the canvas context menu', () => {
+    for (const handled of [false, true]) {
+        const canvas = Object.assign(new EventTarget(), {
+            style: {}, width: 1280, height: 800, focus() {}, setPointerCapture() {},
+            getAttribute: () => null, removeAttribute() {},
+            getBoundingClientRect: () => ({left: 0, top: 0, width: 1280, height: 800})
+        });
+        const flags = [];
+        const stop = listen(canvas, {
+            mouse() {}, dispatch() {}, focus() {}, modifiedRotatePress: () => handled,
+            pointer(phase, x, y, ms, keys) { flags.push(keys); }
+        });
+        function send(type, keys, button = 0) {
+            const event = Object.assign(new Event(type, {cancelable: true}),
+                {clientX: 30, clientY: 40, pointerId: 1, isPrimary: true, button, ...keys});
+            canvas.dispatchEvent(event);
+            return event.defaultPrevented;
+        }
+        for (const keys of [{ctrlKey: true}, {metaKey: true}]) {
+            assert.equal(send('pointerdown', keys), handled);
+            assert.equal(send('contextmenu', keys), handled && !!keys.ctrlKey);
+            send('pointerup', keys);
+            assert.equal(send('contextmenu', keys), false);
+        }
+        assert.deepEqual(flags, [2, 2, 2, 2]);
+        assert.equal(send('pointerdown', {}, 2), false);
+        assert.equal(send('contextmenu', {}, 2), false);
+        stop();
+    }
+});
