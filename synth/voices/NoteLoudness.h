@@ -31,6 +31,9 @@ public:
     /// that could go on with it. Then it starts like any other note.
     bool glideTo(const Note& next, const InstrumentSound& sound, double ms);
 
+    /// Length automation changes the deadline of a held pitch without restarting it.
+    void followLength(const InstrumentSound& sound, double msPerStep, double ms);
+
     /// Lets go of the note before its Length is over, as a stop does.
     void letGoAt(double ms);
 
