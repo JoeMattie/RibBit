@@ -1,4 +1,5 @@
 #include "TestGrid.h"
+#include "../controls/Rig.h"
 #include "grid/AutomationGraph.h"
 #include "core/edit/AutomationCommands.h"
 #include "core/edit/SongCommands.h"
@@ -206,6 +207,7 @@ TEST_CASE("automation graph and grid share the selected slot across controls")
     t.settle();
     AutomationGraph graph(t.context, t.grid);
     graph.setSize(t.grid.getWidth(), 300);
+    test::find(graph, "All Tracks").setToggleState(true, juce::sendNotificationSync);
     const auto legend = graph.selectedTarget();
     const auto checkRings = [&](bool expected) {
         const auto image = graph.createComponentSnapshot(graph.getLocalBounds());
@@ -343,4 +345,41 @@ TEST_CASE("playback hears a dragged automation point before release")
     t.listen(48000);
     CHECK(t.context.engine.heardValues().at(target) == 70.0f);
     pointer.release();
+}
+
+TEST_CASE("Automation graph keeps the same control on two tracks separately editable")
+{
+    BackGrid t;
+    auto& workspace = t.context.workspace;
+    constexpr SlotPosition other{6, 8};
+    REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), filled,
+        {.changes = {{"instrument.1.pan", -50.0}}})));
+    REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), other,
+        {.changes = {{"instrument.1.pan", 50.0}}})));
+    workspace.select(SlotRect::single(filled));
+    t.settle();
+    AutomationGraph graph(t.context, t.grid);
+    graph.setSize(1000, 300);
+    REQUIRE(graph.curves().size() == 1);
+    CHECK(graph.curves().front().points.front().slot == filled);
+    test::find(graph, "All Tracks").setToggleState(true, juce::sendNotificationSync);
+    REQUIRE(graph.curves().size() == 2);
+    CHECK(graph.curves()[0].colour != graph.curves()[1].colour);
+    CHECK(graph.curves()[0].name != graph.curves()[1].name);
+    test::Finger pointer(graph);
+    pointer.press(graph.position(8, 0.75f));
+    pointer.release();
+    CHECK(workspace.cursor() == other);
+    CHECK(workspace.selection() == SlotRect::single(other));
+    REQUIRE(workspace.noteOnControls());
+    CHECK(workspace.noteOnControls()->slot == other);
+    pointer.press(graph.position(8, 0.25f));
+    pointer.dragTo(graph.position(12, 0.5f));
+    pointer.release();
+    CHECK(workspace.cursor() == empty);
+    CHECK(workspace.selection() == SlotRect::single(empty));
+    CHECK(graph.selectedCurve() == graph.curves().front().id());
+    CHECK(t.back().at(other).changes == ControlChanges{{"instrument.1.pan", 50.0}});
+    CHECK(t.back().at(empty).changes == ControlChanges{{"instrument.1.pan", 0.0}});
+    CHECK_FALSE(t.back().contains(filled));
 }
