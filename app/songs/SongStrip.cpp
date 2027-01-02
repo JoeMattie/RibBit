@@ -419,8 +419,6 @@ std::optional<SongStrip::PressKind> SongStrip::kindOfPress(const juce::MouseEven
     if (part.place < 0)
         return std::nullopt;
     const auto button = buttonOf(event);
-    if (part.row && SelectionKeys::atPress(event).add)
-        return PressKind::tap;
     if (part.row && event.source.isMouse() &&
         (button == PressButton::middle || (button == PressButton::left && event.mods.isCtrlDown())))
         return PressKind::editClick;
@@ -471,7 +469,8 @@ void SongStrip::press(const juce::MouseEvent& event)
 
     const auto earlierClick = std::exchange(lastClick, std::nullopt);
     const auto part = partAt(event.position);
-    auto kind = kindOfPress(event, part, earlierClick);
+    const auto keys = SelectionKeys::atPress(event, part.row && !state.openSelection && isRotateOn && isRotateOn());
+    auto kind = part.row && keys.add && part.place >= 0 ? PressKind::tap : kindOfPress(event, part, earlierClick);
     if (!kind)
         return;
     if (kind == PressKind::secondPress && hasScrolled && !canBeDragged(part))
@@ -491,7 +490,7 @@ void SongStrip::press(const juce::MouseEvent& event)
                  .dragStart = event.position,
                  .dragNow = event.position,
                  .pressed = PressTime::of(event),
-                 .selectionKeys = state.openSelection ? SelectionKeys{} : SelectionKeys::atPress(event),
+                 .selectionKeys = state.openSelection ? SelectionKeys{} : keys,
                  .dragsSelection = !inSelectMode && isPlainLeft && event.source.isMouse() && !isFinger(event) &&
                                    *kind == PressKind::tap && inSelection,
                  .startedInSelectMode = inSelectMode,

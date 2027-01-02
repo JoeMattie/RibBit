@@ -120,6 +120,7 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
         return;
 
     // Only the sound starts now. All else waits until the release shows whether this is a tap or a drag.
+    const auto keys = SelectionKeys::atPress(event, isRotateOn && isRotateOn());
     press = GridPress{.finger = event.source,
                       .patterns = workspace.shownPatterns(),
                       .selectionBefore = workspace.selection(),
@@ -130,8 +131,8 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
                       .now = event.position,
                       .pressed = PressTime::of(event),
                       .button = button,
-                      .kind = kindOfPress(lastClick, *slot, event),
-                      .selectionKeys = SelectionKeys::atPress(event),
+                      .kind = keys.add ? PressKind::tap : kindOfPress(lastClick, *slot, event),
+                      .selectionKeys = keys,
                       .isPlain = !event.mods.isAnyModifierKeyDown()};
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
     if (endsPatternSelect)
@@ -387,8 +388,6 @@ GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick,
     const auto& held = event.mods;
     const auto contents = workspace.shownContents(slot);
     const auto button = buttonOf(event);
-    if (SelectionKeys::atPress(event).add)
-        return PressKind::tap;
     if (button == PressButton::middle || (button == PressButton::left && held.isCtrlDown() &&
                                           event.source.isMouse() && workspace.side() == PatternSide::notes))
         return PressKind::cloneClick;
@@ -421,8 +420,9 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
         press->firstDirection = firstDirectionOf(point - press->start);
     if (!press->isDrag() && !press->onlyShakes(point)) {
         const bool rightMouse = press->button == PressButton::right && press->finger.isMouse();
-        if (rightMouse && press->firstDirection && press->firstDirection != FirstDirection::upOrDown &&
-            press->selectionBefore.contains(press->from) && isRotateOn && isRotateOn()) {
+        const bool canRotate = press->selectionKeys.modifiedRotate() || (rightMouse && isRotateOn && isRotateOn());
+        if (canRotate && press->firstDirection && press->firstDirection != FirstDirection::upOrDown &&
+            press->selectionBefore.contains(press->from)) {
             press->kind = PressKind::rotate;
         } else if (rightMouse && workspace.side() == PatternSide::notes) {
             if (press->kind == PressKind::rightClickOnFilled &&
@@ -446,8 +446,7 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
             beginRightDrag(point, hasLeftSlot);
         else if (slot != press->from) {
             const bool sideways = press->firstDirection != FirstDirection::upOrDown && slot.track == press->from.track;
-            const bool selectForRotate = press->button == PressButton::left && press->finger.isMouse() &&
-                                         isRotateOn && isRotateOn();
+            const bool selectForRotate = press->selectionKeys.rotateMode;
             if (!selectForRotate && sideways && press->finger.isMouse() && !held.isShiftDown() &&
                 workspace.side() == PatternSide::notes && beginRowEdit())
                 workspace.letGoOfNotes();
@@ -488,7 +487,7 @@ juce::Point<float> GridArea::strokePoint(juce::Point<float> point) const
 int GridArea::rotationSteps(const GridPress& drag) const
 {
     const float width = places.slot(drag.from).getWidth();
-    return juce::roundToInt((drag.now.x - drag.start.x) / width) % drag.selectionBefore.steps;
+    return iconsequence::rotationSteps(drag.now.x - drag.start.x, width, drag.selectionBefore.steps);
 }
 
 Command GridArea::strokeCommand(const GridPress& drag) const

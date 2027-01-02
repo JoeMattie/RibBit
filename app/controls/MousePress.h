@@ -12,14 +12,22 @@ PressButton buttonOf(const juce::MouseEvent& press);
 struct SelectionKeys {
     bool extend = false;
     bool add = false;
+    bool rotateMode = false;
 
-    static SelectionKeys atPress(const juce::MouseEvent& event)
+    bool modifiedRotate() const { return rotateMode && add && !extend; }
+
+    static SelectionKeys atPress(const juce::MouseEvent& event, bool rotating)
     {
         if (!event.source.isMouse() || buttonOf(event) != PressButton::left)
             return {};
-        return {event.mods.isShiftDown(), event.mods.isCommandDown()};
+        return {event.mods.isShiftDown(), event.mods.isCommandDown() || (rotating && event.mods.isCtrlDown()), rotating};
     }
 };
+
+inline int rotationSteps(float distance, float cellWidth, int columns)
+{
+    return juce::roundToInt(distance / cellWidth) % columns;
+}
 
 /// How many of the keys that make a clone are held: Ctrl, and also Option on a Mac.
 int countCloneKeysDown(const juce::ModifierKeys&);
