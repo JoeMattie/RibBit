@@ -1802,7 +1802,7 @@ void MixerPanel::followMaximizerCompare()
 void MixerPanel::followCutoffs(LiveEngine::Clock::time_point now)
 {
     cutoffs.update(context.engine.cutoffsNow(), now, context.heard.delaySeconds());
-    const bool canMove = !showsLessMovement() && isMakingSound(context.engine, now);
+    const bool canMove = !showsLessMovement() && isPlayingNow(now);
     const auto step = mixer::secondsOfStep(context);
     const auto& song = context.workspace.songOnControls();
     bool isAnySwinging = false;
