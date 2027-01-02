@@ -1343,14 +1343,15 @@ void OwnPresetsOnDiskOf<Content>::saveOver(OwnPresetNumber sound, OwnPreset pres
         sound, [this, wanted] { return files->saveIfKnown(wanted); },
         [this, wanted, before, then = std::move(then)](const SavedIfKnown& answer) {
             const auto& end = answer.saved.sound.end;
+            const auto& previous = isNotSaved(wanted.number) || !answer.before ? before : *answer.before;
             if (answer.refused) {
-                takeBack(answer.before.value_or(before));
+                takeBack(previous);
                 tell(answer.saved.news);
                 return then(
                     {SavedOver::End::refused, answer.refused->message, answer.refused->kind == ErrorKind::fileMissing});
             }
             if (!end.saved && end.finished) {
-                takeBack(answer.before.value_or(before));
+                takeBack(previous);
                 ask(questions::soundNotSavedOver(toText(wanted.sound.name), end.error, words), {});
                 tellAboutFilesOf(end);
                 tell(answer.saved.news);
