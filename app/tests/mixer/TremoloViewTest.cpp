@@ -438,3 +438,44 @@ TEST_CASE("Tremolo step presets and A/B song swap keep step patterns intact in t
     rig.deliverChanges();
     CHECK(rig.tremolo() == songATremolo);
 }
+
+TEST_CASE("Milkshake undoes a double-click on a bar in one step")
+{
+    TremoloRig rig;
+    rig.open();
+    HiddenWindow window{rig.board()};
+    const auto pos = rig.pointInStep(1, 0.4f);
+    const auto before = rig.tremolo();
+    window.clickAt(rig.editor(), pos, 1000);
+    rig.deliverChanges();
+    window.clickAt(rig.editor(), pos, 1050);
+    rig.deliverChanges();
+    REQUIRE(rig.tremolo().stepLevels[1] == TremoloStepLevel{100});
+    rig.undo();
+    CHECK(rig.tremolo() == before);
+}
+
+TEST_CASE("Milkshake undoes rapid nudges of one bar together")
+{
+    TremoloRig rig;
+    rig.open();
+    const auto before = rig.tremolo();
+    HiddenWindow window{rig.board()};
+    SUBCASE("arrow") {
+        for (int i = 0; i < 2; ++i) {
+            REQUIRE(rig.editor().keyPressed(juce::KeyPress{juce::KeyPress::downKey}));
+            rig.deliverChanges();
+        }
+    }
+    SUBCASE("wheel") {
+        juce::MouseWheelDetails wheel{};
+        wheel.deltaY = -1.0f;
+        for (int i = 0; i < 2; ++i) {
+            window.turnWheelAt(rig.editor(), rig.pointInStep(0, 0.5f), wheel, 1000 + i * 50);
+            rig.deliverChanges();
+        }
+    }
+    REQUIRE(rig.tremolo().stepLevels[0] == TremoloStepLevel{90});
+    rig.undo();
+    CHECK(rig.tremolo() == before);
+}
