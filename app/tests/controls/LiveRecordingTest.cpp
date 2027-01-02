@@ -2523,3 +2523,20 @@ TEST_CASE("after one of four equal-pitch pads goes up the next hit begins anothe
     rig.workspace.letGo(hat);
     CHECK(rig.cursor() == "7:3");
 }
+
+TEST_CASE("Stop follows the pad that replaced the second hit of a full chord")
+{
+    PadRig rig;
+    const auto first = rig.hitPad(1);
+    const auto second = rig.hitPad(2);
+    const auto third = rig.hitPad(3);
+    const auto fourth = rig.hitPad(4);
+    rig.workspace.letGo(second);
+    const auto hat = rig.hitPad(16);
+    REQUIRE(rig.noteAt(7, 1));
+    CHECK(rig.noteAt(7, 1)->instrument == *rig.hatNumber);
+    for (const auto press : {first, third, fourth, hat})
+        rig.workspace.letGo(press);
+    rig.workspace.enterStop();
+    CHECK(rig.at(7, 2) == Slot{Stop{}});
+}
