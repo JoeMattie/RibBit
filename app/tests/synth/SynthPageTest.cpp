@@ -1393,7 +1393,8 @@ TEST_CASE("pictures of the page")
     look::AppLookAndFeel style;
     juce::LookAndFeel::setDefaultLookAndFeel(&style);
     const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
-    const auto sounds = juce::StringArray{"Kick", "Buzz Bass", "Major Pad", "Arcade Major"};
+    const std::array sounds{std::pair{"Kick", "Kick"}, std::pair{"Bass", "Buzz Bass"},
+                            std::pair{"Pad", "Major Pad"}, std::pair{"Arp", "Arcade Major"}};
     for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
         test::Rig rig;
         REQUIRE(rig.app.workspace.openSong(makeNewSong()));
@@ -1412,14 +1413,15 @@ TEST_CASE("pictures of the page")
         };
         save("strip");
         test::press(view, "Instrument Edit");
-        for (const auto& sound : sounds) {
+        for (const auto& [family, sound] : sounds) {
             switchView();
+            test::press(view, "Factory folder " + juce::String{family});
             test::press(view, sound);
-            if (sound == sounds[0])
+            if (juce::String{family} == "Kick")
                 save("list");
             switchView();
             save(sound);
-            if (sound == sounds[2]) {
+            if (juce::String{family} == "Pad") {
                 test::press(view, "Oscillator 1 solo");
                 save("solo");
             }

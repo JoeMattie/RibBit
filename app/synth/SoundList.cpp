@@ -11,7 +11,7 @@ class FavoriteStar final : public juce::Button {
 public:
     static constexpr int size = 20;
 
-    explicit FavoriteStar(const juce::Button& soundButton) : Button("Favorite"), sound(soundButton)
+    FavoriteStar() : Button("Favorite")
     {
         setToggleable(true);
         setWantsKeyboardFocus(false); // Tab still steps through the sounds.
@@ -21,18 +21,14 @@ public:
     {
         juce::Path star;
         star.addStar(getLocalBounds().toFloat().getCentre(), 5, 3.4f, 7.0f);
-        const auto ink = sound.getToggleState()        ? look::colour::textOnActive
-                         : getToggleState() || hovered ? look::colour::active
-                                                       : look::colour::textQuiet;
-        g.setColour(ink.withMultipliedAlpha(isEnabled() ? 1.0f : 0.5f));
-        if (getToggleState() != down)
-            g.fillPath(star);
-        else
+        const bool favorite = getToggleState() != down;
+        g.setColour((favorite ? look::colour::ribbitRed : look::colour::page).withAlpha(1.0f));
+        g.fillPath(star);
+        if (!favorite) {
+            g.setColour(hovered ? look::colour::text : look::colour::textQuiet);
             g.strokePath(star, juce::PathStrokeType{hovered ? 1.8f : 1.2f});
+        }
     }
-
-private:
-    const juce::Button& sound;
 };
 } // namespace
 
@@ -152,7 +148,7 @@ public:
     const WhichSound which;
 
 private:
-    FavoriteStar star{*this};
+    FavoriteStar star;
     const Instrument sound;
 };
 
@@ -305,10 +301,10 @@ void SoundList::refresh(const std::optional<SoundFolder>& folderToSaveIn)
 void SoundList::resized()
 {
     auto area = getLocalBounds();
-    side.setBounds(area.removeFromRight(Shelf::sideWidth));
+    side.setBounds(area.removeFromRight(152));
     area.removeFromRight(look::size::gap);
     if (!instruments->isVisible()) {
-        auto modes = area.removeFromRight(74).withTrimmedTop(Shelf::headingHeight);
+        auto modes = area.removeFromRight(84).withTrimmedTop(Shelf::headingHeight);
         const int row = modes.getHeight() / Shelf::rowsInView;
         for (auto* button : {&custom, &soundOrder, &alphabetic})
             button->setBounds(modes.removeFromTop(row).withTrimmedBottom(Shelf::gapBetweenButtons));

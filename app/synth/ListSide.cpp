@@ -158,12 +158,14 @@ void ListSide::resized()
         right.setBounds(row.withTrimmedLeft(ButtonShelf::gapBetweenButtons));
     };
     const auto first = takeRow(), second = takeRow(), third = takeRow();
-    if (confirm && confirm->isVisible()) {
+    if (confirm && confirm->isVisible() && rename.isVisible()) {
         pairIn(first, done, newFolder);
         confirm->setBounds(second);
     } else {
         done.setBounds(first);
         newFolder.setBounds(second);
+        if (confirm)
+            confirm->setBounds(third);
     }
     questionArea = second.withTop(first.getBottom() + 1).withBottom(third.getY() - 1);
     pairIn(third, rename, remove);
