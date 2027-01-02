@@ -415,3 +415,13 @@ TEST_CASE("MIDI starts the glide note anew when automation shortens the first no
     song.patterns[0].automation[{0, 0}].changes = {{"instrument.1.length_ms", 50.0}};
     CHECK(notesOf(song) == "1: 60 0-400; 2: 64 400-800");
 }
+
+TEST_CASE("MIDI follows a Length change while the first note is held")
+{
+    Song song = songWith("60(1) . ~64(2) .");
+    song.tempo = Tempo{120};
+    auto& automation = song.patterns[0].automation;
+    automation[{0, 0}].changes = {{"instrument.1.length_ms", 200.0}};
+    automation[{0, 1}].changes = {{"instrument.1.length_ms", 500.0}};
+    CHECK(notesOf(song) == "1: 60 0-425, 64 400-800");
+}
