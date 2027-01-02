@@ -98,7 +98,8 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     const auto lastClick = std::exchange(click, std::nullopt);
     const auto button = buttonOf(event);
     cornerFinger.reset();
-    if (workspace.isHalfDone()) {
+    const bool endsPatternSelect = workspace.openPatternSelection() && button == PressButton::left;
+    if (workspace.isHalfDone() && !endsPatternSelect) {
         if (event.mods.isPopupMenu()) // The right button, and on a Mac also Ctrl with the left one.
             workspace.cancelHalfDone();
         else if (workspace.isCloning() && button == PressButton::left)
@@ -133,6 +134,8 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
                       .selectionKeys = SelectionKeys::atPress(event),
                       .isPlain = !event.mods.isAnyModifierKeyDown()};
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
+    if (endsPatternSelect)
+        workspace.cancelHalfDone();
     if (press->kind == PressKind::secondPress && event.source.isMouse())
         if (const auto* note = std::get_if<Note>(&lastClick->contents))
             press->noteToClear = *note;
