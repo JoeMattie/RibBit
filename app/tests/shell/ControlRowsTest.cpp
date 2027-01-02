@@ -2360,3 +2360,20 @@ TEST_CASE_FIXTURE(RowsPage, "Automation graph follows recording at the heard ste
     REQUIRE(graph.curves().front().points.size() == 2);
     CHECK(graph.curves().front().points.back().slot.step == workspace.playhead().step);
 }
+
+TEST_CASE("Shift+Tab returns to the last Pattern Grid edit after Tab leaves the row")
+{
+    RowsPage rig;
+    find(rig.page, "Group").grabKeyboardFocus();
+    rig.type(juce::KeyPress::tabKey);
+    auto& add = find(rig.page, "New");
+    REQUIRE(add.hasKeyboardFocus(false));
+    auto* last = juce::Component::getCurrentlyFocusedComponent();
+    for (int i = 0; i < 20 && add.isShowing(); ++i) {
+        last = juce::Component::getCurrentlyFocusedComponent();
+        rig.type(juce::KeyPress::tabKey);
+    }
+    REQUIRE_FALSE(add.isShowing());
+    rig.type(juce::KeyPress{juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0});
+    CHECK(last->hasKeyboardFocus(false));
+}
