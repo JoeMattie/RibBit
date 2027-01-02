@@ -620,6 +620,7 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
             if (part->isAccessible() && part->getTitle().isNotEmpty())
                 heard.add(part->getTitle());
     };
+    hearRow(test::find(rig.page, "Switch grid focus").getParentComponent());
     hearRow(partOf<ControlsArea>(rig.page));
     hearRow(test::find(rig.page, "Write notes").getParentComponent());
     hearRow(test::find(rig.page, "Mixer").getParentComponent());
