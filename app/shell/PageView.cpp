@@ -314,7 +314,7 @@ public:
         songs.groupButton().addMouseListener(this, false);
         grid.addMouseListener(this, true);
         targetPatterns(false);
-        synth.addEntryButtons(keyboard.entryButtons());
+        synth.addEntryButtons(octaveButtons);
         place(synth, bounds.synth);
         place(keyboard, bounds.keyboard);
         place(views.gridRow, bounds.gridViews);
@@ -744,6 +744,8 @@ private:
             workspace.putCarriedBack();
             return wasBusy;
         };
+        if (isInstrument)
+            titlePart.setRight(getLocalArea(&octaveButtons, octaveButtons.getLocalBounds()).getX() - look::size::gap);
         frame->place(titlePart, contentPart, layout::areaBounds().grid, layout::areaBounds().panelRow);
         addAndMakeVisible(*frame);
         if (isMixer) {
@@ -1047,6 +1049,7 @@ private:
     PatternSide lastSide = PatternSide::notes;
     SynthArea synth{context};
     KeyboardArea keyboard{context};
+    juce::Component& octaveButtons = keyboard.entryButtons();
     ViewButtons views{controls, synth};
     KeyboardArea::PlayingState beforeEdit = keyboard.playingState();
     Footer footer = Footer::play;

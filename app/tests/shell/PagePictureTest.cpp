@@ -1,6 +1,8 @@
 #include "../Messages.h"
+#include "../midi/PretendKeyboards.h"
 #include "../controls/Rig.h"
 #include "../HiddenWindow.h"
+#include "controls/ButtonKey.h"
 #include "core/edit/InstrumentCommands.h"
 #include "core/edit/TrackLockCommands.h"
 #include "core/model/Racks.h"
@@ -8,6 +10,7 @@
 #include "files/Paths.h"
 #include "grid/GridArea.h"
 #include "grid/GridPicture.h"
+#include "keyboard/ComputerKeys.h"
 #include "keyboard/KeyboardArea.h"
 #include "keyboard/Piano.h"
 #include "mixer/OwnEffects.h"
@@ -69,6 +72,13 @@ struct PageWithNotes : Rig {
         deliverMessages();
     }
     ~PageWithNotes() { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }
+
+    std::array<float, 2048> hear()
+    {
+        std::array<float, 2048> left{}, right{};
+        app.engine.process(left.data(), right.data(), static_cast<int>(left.size()));
+        return left;
+    }
 
     void keepInEverySize(const juce::String& name)
     {
@@ -1223,6 +1233,54 @@ TEST_CASE("sound arrows and list choose presets with Instrument Edit closed and 
     }
 }
 
+TEST_CASE("Instrument Edit and Piano share the octave buttons and the pitch of computer keys")
+{
+    for (const int width : {960, 1280}) {
+        CAPTURE(width);
+        PretendKeyboards midi;
+        PageWithNotes rig;
+        midi.plugIn("Keyboard");
+        rig.model.openMidi(midi.inputs());
+        auto& page = *rig.page;
+        rig.app.workspace.setWriting(false);
+        rig.app.toggles.setComputerKeysPlayNotes(true);
+        page.setSize(width, width * 5 / 8);
+        HiddenWindow window{page};
+        auto time = juce::Time::currentTimeMillis();
+        const auto press = [&](const char* title) {
+            auto& button = find(page, title);
+            REQUIRE(isInReach(button));
+            window.click(button, time += 500);
+            deliverMessages();
+        };
+        PageWithNotes reference;
+        reference.app.workspace.setWriting(false);
+        auto& direct = find<Piano>(*reference.page, "Piano keys");
+        const auto audition = [&](int pitch) {
+            CAPTURE(pitch);
+            const auto key = keyAtPlace('Z', [](char place) { return systemLetterAt(place); });
+            window.getPeer()->handleKeyPress(juce::KeyPress{key.keyCode, {}, 0});
+            direct.touch(0, Pitch(pitch));
+            const auto samples = rig.hear();
+            CHECK(std::ranges::any_of(samples, [](float value) { return std::abs(value) > 0.0001f; }));
+            CHECK(std::ranges::equal(samples, reference.hear()));
+            window.getPeer()->handleKeyUpOrDown(false);
+            direct.lift(0);
+        };
+        press("Instrument Edit");
+        keepToLookAt(page, "instrument-octaves-" + juce::String(width));
+        CHECK(isInReach(buttonThatSays(page, "Knobs")));
+        press("Octave down");
+        audition(36);
+        press("Octave up");
+        audition(48);
+        press("Octave up");
+        press("Piano");
+        REQUIRE(find(page, "Piano").getToggleState());
+        audition(60);
+    }
+}
+
 TEST_CASE("Piano plays the pitches painted on the page across scales and octaves")
 {
     for (const auto& [width, height] : {std::pair{960, 600}, {1280, 800}}) {
@@ -1233,11 +1291,6 @@ TEST_CASE("Piano plays the pitches painted on the page across scales and octaves
         auto time = juce::Time::currentTimeMillis();
         PageWithNotes reference;
         auto& direct = find<Piano>(*reference.page, "Piano keys");
-        const auto hear = [](PageWithNotes& page) {
-            std::array<float, 2048> left{}, right{};
-            page.app.engine.process(left.data(), right.data(), static_cast<int>(left.size()));
-            return left;
-        };
         const auto playOctave = [&](RootAndScale scale, const std::vector<int>& white, juce::String name = {}) {
             rig.app.toggles.setRootAndScale(scale);
             if (name.isNotEmpty())
@@ -1256,9 +1309,9 @@ TEST_CASE("Piano plays the pitches painted on the page across scales and octaves
                 window.pressAt(keys, point, time += 1000);
                 REQUIRE(keys.hasHeldKeys());
                 direct.touch(0, Pitch(pitch));
-                const auto samples = hear(rig);
+                const auto samples = rig.hear();
                 CHECK(std::ranges::any_of(samples, [](float value) { return std::abs(value) > 0.0001f; }));
-                CHECK(std::ranges::equal(samples, hear(reference)));
+                CHECK(std::ranges::equal(samples, reference.hear()));
                 window.releaseAt(keys, point, time += 100);
                 direct.lift(0);
             };

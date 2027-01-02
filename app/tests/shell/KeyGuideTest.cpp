@@ -464,7 +464,8 @@ TEST_CASE("every hotkey badge matches a live visible control with no stray 4 or 
         rig.pointAtLogo();
         checkEveryCapMatchesLiveVisibleControl(rig);
         CHECK(rig.capOn("Stop note").isEmpty());
-        CHECK(rig.capOn("Octave down").isEmpty());
+        CHECK(rig.capOn("Octave down") == "[");
+        CHECK(rig.capOn("Octave up") == "]");
         rig.pointAtNotes();
         rig.clickButton("Instrument Edit");
         REQUIRE_FALSE(rig.isPanelOpen());
