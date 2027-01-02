@@ -68,6 +68,8 @@ void checkNoThirdPartyBrand(std::string_view text)
 struct AudioMetrics {
     float peak = 0;
     float rms = 0;
+    float first10ms = 0;
+    float after250ms = 0;
     std::vector<float> signature;
 };
 
@@ -88,6 +90,10 @@ AudioMetrics auditHoldPreview(const Instrument& sound)
     for (int block = 0; block < holdBlocks; ++block) {
         float left[480], right[480];
         engine->process(left, right, 480);
+        if (block == 0)
+            metrics.first10ms = std::max(loudestSample(left), loudestSample(right));
+        if (block >= 25)
+            metrics.after250ms = std::max({metrics.after250ms, loudestSample(left), loudestSample(right)});
         for (int frame = 0; frame < 480; ++frame) {
             REQUIRE(std::isfinite(left[frame]));
             REQUIRE(std::isfinite(right[frame]));
@@ -143,7 +149,7 @@ TEST_CASE("Every factory folder has exact counts, preserved Test 81 names, and v
                 "Brass Knock", "Chrome Bite", "Tin Clack", "Glass Chip", "Wire Rattle", "Hollow Tick", "Bright Sizzle",
                 "Loose Chain", "Half Open", "Air Brush", "Dark Wash", "Open Brass", "Long Shimmer"}},
         ExpectedFolder{"Crash", Family::crash, 64, true, {"Bronze Crash"}},
-        ExpectedFolder{"Bass", Family::bass, 128, false,
+        ExpectedFolder{"Bass", Family::bass, 160, false,
             {"Velvet Bass", "Pure Sub", "Hollow Square", "Muted Thumb", "Rubber Pluck", "Glass String", "Picked Saw",
                 "Pinched Pulse", "Brass Steps", "Reed Growl", "Organ Pedal", "Choir Bloom", "Ripped Cone", "Acid Snap",
                 "Rising Wah", "Slow Swell", "Tremolo Throb", "Rolling Filter", "Detuned Drift", "Falling Sub", "Synth Glide"}},
@@ -238,7 +244,7 @@ TEST_CASE("Every factory folder has exact counts, preserved Test 81 names, and v
     }
     MESSAGE("Total presets=" << total << " peak=[" << overallMinPeak << ", " << overallMaxPeak << "] rms=["
                              << overallMinRms << ", " << overallMaxRms << "]");
-    CHECK(total == 612);
+    CHECK(total == 644);
     for (const auto& preset : builtInPresets()) {
         CAPTURE(preset.sound.name);
         CHECK(std::ranges::count_if(previous, [&](const Instrument* sound) { return *sound == preset.sound; }) == 1);
@@ -259,5 +265,24 @@ TEST_CASE("Factory Arp collects every sound with its arpeggiator enabled")
             const bool enabled = arp != controls.end() && arp->second == ControlValue{"on"};
             CHECK(enabled == (&folder == &folders.back()));
         }
+    }
+}
+
+TEST_CASE("Factory Bass chip plucks strike within 10 ms and fade within 250 ms while held")
+{
+    constexpr std::array<std::string_view, 32> plucks{
+        "Needle Pop", "Bit Skip", "Pin Drop", "Pulse Pebble", "Square Tap", "Block Hop", "Box Step", "Brick Flick",
+        "Dew Drop", "Wood Chip", "Soft Mallet", "Stair Hop", "Saw Dart", "Saw Spring", "Zip Tooth", "Rasp Pick",
+        "FM Pearl", "FM Clink", "FM Knock", "FM Spark", "Thumb Slap", "Wire Slap", "Fret Snap", "Palm Pop",
+        "Pogo Bit", "Gum Drop", "Coil Jump", "Skip Stone", "Tick Tack", "Short Circuit", "Tiny Tread", "Chop Stick",
+    };
+    const auto& bass = factoryPresets(Family::bass);
+    for (const auto name : plucks) {
+        CAPTURE(name);
+        const auto found = std::ranges::find_if(bass, [name](const Preset& p) { return p.sound.name == name; });
+        REQUIRE(found != bass.end());
+        const auto metrics = auditHoldPreview(found->sound);
+        CHECK(metrics.first10ms > metrics.peak * 0.5f);
+        CHECK(metrics.after250ms < metrics.peak * 0.01f);
     }
 }
