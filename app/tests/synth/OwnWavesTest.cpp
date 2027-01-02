@@ -99,6 +99,15 @@ TEST_CASE("trying an own wave and going back to a built-in one leaves the sound 
     CHECK(rig.sound() == before);
 }
 
+TEST_CASE("a different wave of the same name is labelled as the sound's copy")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere(tent);
+    rig.put("drawn_wave", DrawnWave{"Tent", steps.points});
+    rig.put("waveform", "drawn");
+    CHECK(rig.drawnInList() == "Tent, Tent (in sound)");
+}
+
 TEST_CASE("saving under the name of an own wave asks first, and sounds with the old one keep it")
 {
     OwnWavesRig rig;
@@ -126,7 +135,7 @@ TEST_CASE("saving under the name of an own wave asks first, and sounds with the 
     rig.instrument.open(1);
     rig.settle();
     CHECK(rig.middleOfDrawing() == 10'000);
-    CHECK(rig.drawnInList() == "mine, Mine"); // The new one of the list, and last the old one of this sound.
+    CHECK(rig.drawnInList() == "mine, Mine (in sound)"); // The new one of the list, and last the old one of this sound.
 }
 
 TEST_CASE("an own wave can be deleted after a question, and the sounds that use it keep it")
