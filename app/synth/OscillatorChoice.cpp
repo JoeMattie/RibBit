@@ -95,7 +95,7 @@ public:
         setEnabled(!sound.isEmptySlot() && !isFirst);
         setToggleState(isOn, juce::dontSendNotification);
         setButtonText(juce::String(sound.oscillator() + 1) + (isOn ? " is on" : " is off"));
-        setTitle(nameOfOscillator(sound.oscillator()) + " on");
+        setTitle(nameOfOscillator(sound.oscillator()));
         setTooltip(isFirst ? "The first oscillator is always on"
                            : "Switches this oscillator on and off. It keeps its settings while it is off.");
         repaint();
@@ -124,6 +124,7 @@ OscillatorChoice::OscillatorChoice(OpenInstrument& openInstrument)
         button->rightClick.action = [this, oscillator] { return takeOutOfNote(oscillator); };
         addAndMakeVisible(button);
     }
+    onOff->setToggleable(true);
     onOff->onClick = [this] {
         onLeave();
         const auto oscillator = instrument.oscillator();

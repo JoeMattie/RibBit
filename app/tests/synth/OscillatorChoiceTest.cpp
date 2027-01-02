@@ -554,13 +554,13 @@ TEST_CASE("Solo stands between the switch and Copy from..., and a finger can hit
     }
 }
 
-
 TEST_CASE("the oscillator switch tells a screen reader whether the open oscillator is on")
 {
     ChoiceRig rig;
     rig.open(2);
     const auto reader = static_cast<juce::Component&>(rig.onOff()).createAccessibilityHandler();
     REQUIRE(reader != nullptr);
+    CHECK(reader->getTitle() == "Oscillator 2");
     CHECK(reader->getCurrentState().isCheckable());
     CHECK_FALSE(reader->getCurrentState().isChecked());
     rig.switchIt();
