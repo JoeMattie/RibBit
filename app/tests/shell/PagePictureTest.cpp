@@ -497,7 +497,7 @@ TEST_CASE("pictures of all hotkeys, with the pointer on the logo or the field in
             HiddenWindow window{*rig.page};
             for (const float from : {600.0f, x}) // It comes from somewhere else, or JUCE does not say that it enters.
                 window.releaseAt(field, {from, 22.0f}, juce::Time::currentTimeMillis());
-            deliverMessages();
+            letTimeGoBy(1050);
             rig.keepInEverySize(name);
         };
         const juce::String name = playsNotes ? "hotkeys-beside-piano" : "hotkeys";
