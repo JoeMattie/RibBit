@@ -393,6 +393,11 @@ TEST_CASE("Escape ends no Clone and closes no panel during a drag, however long 
 
         isDown = false;
         rig.window.getPeer()->handleKeyUpOrDown(false);
+        if (juce::String{title} == "Tempo") {
+            rig.escape();
+            CHECK_FALSE(find<juce::Slider>(rig.page, title).isShowing());
+            CHECK(rig.isPanelOpen());
+        }
         if (isCloning) {
             rig.escape();
             CHECK_FALSE(rig.workspace.isCloning());

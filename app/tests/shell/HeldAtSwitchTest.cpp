@@ -15,7 +15,6 @@ namespace {
 struct TwoOnPage : PageWithButtons {
     TwoOnPage()
     {
-        clickButton("Tempo");
         workspace.tapSlot({4, 9});
         workspace.copy();
         workspace.tapSlot(start); // Another note, so that Paste changes something.
@@ -129,6 +128,10 @@ TEST_CASE("a button that is held when another song comes into view does nothing 
             CAPTURE(juce::String{title});
             CAPTURE(source == Source::mouse);
             TwoOnPage rig;
+            if (juce::String{title} == "Tempo up")
+                rig.clickButton("Tempo");
+            if (juce::String{title} == "Paste")
+                rig.clickButton("Edit");
             if (juce::String{title} == "Clone")
                 rig.clickAt(find<juce::Component>(rig.page, "Song"), {42, 22});
             auto& button = find(rig.page, title);
@@ -207,6 +210,7 @@ TEST_CASE("a button that repeats stops at a song that is opened until its next p
 TEST_CASE("a key that is held on a button when another song comes into view does nothing there until its next press")
 {
     TwoOnPage rig;
+    rig.clickButton("Tempo");
     auto& button = find(rig.page, "Tempo up");
     button.grabKeyboardFocus();
     deliverMessages();

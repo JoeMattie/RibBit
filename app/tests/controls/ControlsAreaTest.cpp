@@ -440,7 +440,7 @@ TEST_CASE("a button for the tempo that is held stops at another song, and its ne
 TEST_CASE("footer values open one at a time and step by one")
 {
     juce::Component bar;
-    bar.setSize(1140, 46);
+    bar.setSize(1140, 500);
     ValueSliderRow row;
     NumberControl tempo{"Tempo", "Beats per minute", {40, 240, 128}};
     NumberControl shuffle{"Shuffle %", "Delay", {0, 100, 20}};
@@ -455,22 +455,24 @@ TEST_CASE("footer values open one at a time and step by one")
     parts.insert(parts.begin() + 13, {&tempo, &shuffle});
     row.place({0, 0, 1136, 46}, parts);
     HiddenWindow window{bar};
+    const auto closed = tempo.getBounds();
     window.click(tempo, 1000);
-    REQUIRE(tempo.getWidth() == 190);
-    window.clickAt(tempo, {170, 10}, 1500);
+    REQUIRE(tempo.getBounds() == closed);
+    auto& up = find(window, "Tempo up");
+    window.click(up, 1500);
     CHECK(tempo.value() == 129);
-    window.clickAt(tempo, {170, 35}, 2000);
+    window.click(find(window, "Tempo down"), 2000);
     CHECK(tempo.value() == 128);
-    window.pressAt(tempo, {170, 10}, 2200);
+    window.press(up, 2200);
     tempo.forgetInput();
     tempo.show(120);
-    window.releaseAt(tempo, {170, 10}, 2300);
+    window.release(up, 2300);
     CHECK(tempo.value() == 120);
     window.click(shuffle, 2500);
-    CHECK(shuffle.getWidth() == 190);
+    CHECK(find(window, "Shuffle % up").isShowing());
     CHECK(std::abs(tempo.getWidth() - others.front().getWidth()) <= 1);
     window.clickAt(shuffle, {40, 10}, 3000);
-    CHECK(shuffle.getWidth() == 56);
+    CHECK_FALSE(find(window, "Shuffle % up").isShowing());
 }
 
 TEST_CASE("footer drag anchors at the press and restores both sides on release")
@@ -480,7 +482,7 @@ TEST_CASE("footer drag anchors at the press and restores both sides on release")
             CAPTURE(width);
             CAPTURE(count);
             juce::Component page, bar;
-            page.setSize(width, 60);
+            page.setSize(width, 500);
             page.addAndMakeVisible(bar);
             bar.setSize(1280, 54);
             bar.setTransform(juce::AffineTransform::scale(static_cast<float>(width) / 1280));
@@ -501,8 +503,7 @@ TEST_CASE("footer drag anchors at the press and restores both sides on release")
             window.pressAt(bar, press, 1000);
             CHECK(tempo.value() == 160);
             window.dragTo(bar, press.translated(10, 0), 1100);
-            REQUIRE(tempo.getWidth() == 154);
-            CHECK(std::abs(tempo.getX() + 77 - closed.getCentreX()) <= 1);
+            REQUIRE(tempo.getBounds() == closed);
             CHECK(std::abs(tempo.value() - 178) <= 2);
             CHECK(tempo.heldSlider() == &tempo);
             CHECK(parts.front()->getX() == 6);
@@ -518,13 +519,15 @@ TEST_CASE("footer drag anchors at the press and restores both sides on release")
             CHECK(tempo.heldSlider() == nullptr);
 
             window.click(tempo, 2000);
-            REQUIRE(tempo.getWidth() == 190);
-            window.pressAt(tempo, {10, 32}, 2500);
+            REQUIRE(tempo.getBounds() == closed);
+            auto& slider = find<juce::Slider>(page, "Tempo");
+            REQUIRE(slider.isShowing());
+            window.pressAt(slider, {12, static_cast<float>(slider.getHeight() - 2)}, 2500);
             CHECK(tempo.value() <= 42);
-            window.dragTo(tempo, {144, 32}, 2600);
+            window.dragTo(slider, {12, 2}, 2600);
             CHECK(tempo.value() >= 278);
-            window.releaseAt(tempo, {144, 32}, 2700);
-            CHECK(tempo.getWidth() == 190);
+            window.releaseAt(slider, {12, 2}, 2700);
+            CHECK(tempo.getBounds() == closed);
         }
     }
 }

@@ -73,8 +73,7 @@ struct VelocityPage : PageWithButtons {
     juce::Label& number() { return find<juce::Label>(page, "Velocity number"); }
     juce::Point<float> placeOf(int velocity)
     {
-        return {static_cast<float>(slider().getPositionOfValue(velocity)),
-                static_cast<float>(slider().getHeight()) / 2};
+        return {static_cast<float>(slider().getWidth()) / 2, slider().getPositionOfValue(velocity)};
     }
 
     void openNumberByScreenReader()
@@ -167,7 +166,8 @@ TEST_CASE("Velocity is disabled while Clone or Select waits, and nothing changes
             rig.checkCanUse(true);
             const auto stepNow = [&rig] { return rig.app.editor.undoStepNumber(); };
             const auto undoStep = stepNow();
-            rig.clickButton(button.title);
+            // A pointer press outside would dismiss the editor before we can try its disabled controls.
+            pressByScreenReader(rig, button.title);
             const Waiting waiting{rig};
             rig.checkCanUse(false);
             CHECK(rig.slider().isShowing());
@@ -249,7 +249,7 @@ TEST_CASE("an arrow places the copy of Clone, but not while a number is typed")
     {
         VelocityPage rig;
         rig.clickButton(cloneTitle);
-        CHECK(rig.slider().isShowing());
+        CHECK_FALSE(rig.slider().isShowing());
         rig.type(juce::KeyPress::rightKey);
         check(rig, true);
         rig.checkThatItSays(rig.usual);
@@ -365,6 +365,8 @@ TEST_CASE("a second finger on Clone or Select stops a drag of Velocity, and the 
         rig.type(juce::KeyPress::escapeKey);
         CHECK(rig.app.editor.song() == dragged);
 
+        if (!rig.slider().isShowing())
+            rig.clickButton("Velocity");
         rig.window.pressAt(rig.slider(), rig.placeOf(40), rig.time += 1000);
         rig.window.releaseAt(rig.slider(), rig.placeOf(30), rig.time += 10);
         CHECK(rig.app.editor.song() != dragged);
@@ -395,12 +397,12 @@ struct TempoPage : PageWithButtons {
     }
     void pull(int fromStart)
     {
-        window.press(slider(), time += 10, {fromStart, 0});
+        window.press(slider(), time += 10, {0, -fromStart});
         settle();
     }
     void letGo(int fromStart)
     {
-        window.release(slider(), time += 10, {fromStart, 0});
+        window.release(slider(), time += 10, {0, -fromStart});
         settle();
     }
     void settle()

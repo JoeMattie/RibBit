@@ -208,6 +208,9 @@ TEST_CASE("pictures of the two rows of controls: the mixer closed and open, the 
     PageWithNotes rig;
     Workspace& workspace = rig.app.workspace;
     rig.keepInEverySize("rows");
+    click(*rig.page, "Tempo");
+    rig.keepInEverySize("rows-tempo");
+    click(*rig.page, "Tempo");
     pressText(*rig.page, "Mixer");
     rig.keepInEverySize("rows-mixer-open");
     REQUIRE(workspace.change(setMasterEffect(0, Compressor{})));

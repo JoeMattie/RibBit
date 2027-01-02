@@ -78,7 +78,7 @@ void NumberControl::setNeededFirst(const juce::String& what)
 {
     if (footer) {
         footer->setNeededFirst(what);
-        for (auto* part : footer->getChildren())
+        for (auto* part : footer->editor.getChildren())
             if (auto* step = dynamic_cast<ToolButton*>(part))
                 step->setNeededFirst(what);
     }
