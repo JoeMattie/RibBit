@@ -514,3 +514,47 @@ TEST_CASE("typing the displayed arp pitch applies it to the other selected notes
     rig.app.workspace.undo();
     CHECK(rig.app.editor.song() == before);
 }
+
+TEST_CASE("Return applies a retyped formatted arp pitch to the selection")
+{
+    BoxesRig rig;
+    rig.app.toggles.set(Toggle::velocityChangesSelection, true);
+    rig.app.workspace.select(SlotRect::spanning(arpSlot, plainSlot));
+    rig.settle();
+    const auto before = rig.app.editor.song();
+    const auto steps = undoStepsIn(rig.app.editor);
+    auto& tile = *rig.tile("arpeggio_2");
+    tile.startTyping();
+    auto& field = test::find<juce::TextEditor>(tile, tile.getTitle());
+    REQUIRE(field.getText() == "+4 st");
+
+    SUBCASE("retype the selected text")
+    {
+        field.insertTextAtCaret("+4 st");
+        field.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle();
+        CHECK(rig.chordAt(arpSlot).at(1) == 4);
+        CHECK(rig.chordAt(otherArpSlot).at(1) == 4);
+        REQUIRE(undoStepsIn(rig.app.editor) == steps + 1);
+        rig.app.workspace.undo();
+    }
+    SUBCASE("leave the text untouched")
+    {
+        field.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle();
+    }
+    SUBCASE("lose focus without typing")
+    {
+        field.focusLost(juce::Component::focusChangedDirectly);
+        rig.settle();
+    }
+    SUBCASE("cancel the retyped text")
+    {
+        field.insertTextAtCaret("+4 st");
+        field.keyPressed(juce::KeyPress{juce::KeyPress::escapeKey});
+        rig.settle();
+    }
+    CHECK_FALSE(tile.isTyping());
+    CHECK(rig.app.editor.song() == before);
+    CHECK(undoStepsIn(rig.app.editor) == steps);
+}
