@@ -99,6 +99,15 @@ TEST_CASE("trying an own wave and going back to a built-in one leaves the sound 
     CHECK(rig.sound() == before);
 }
 
+TEST_CASE("a different wave of the same name is labelled as the sound's copy")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere(tent);
+    rig.put("drawn_wave", DrawnWave{"Tent", steps.points});
+    rig.put("waveform", "drawn");
+    CHECK(rig.drawnInList() == "Tent, Tent (in sound)");
+}
+
 TEST_CASE("saving under the name of an own wave asks first, and sounds with the old one keep it")
 {
     OwnWavesRig rig;
