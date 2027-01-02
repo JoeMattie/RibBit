@@ -1,3 +1,31 @@
+// Check the launch mode once. Entering fullscreen can change display-mode.
+export function fullscreenControls(browser) {
+    const doc = browser.document;
+    if (!doc || browser.navigator.standalone || browser.matchMedia('(display-mode: standalone)').matches)
+        return null;
+
+    const root = doc.documentElement;
+    function controls(active, enter, exit) {
+        return {
+            active,
+            async toggle() {
+                try {
+                    if (active()) await exit.call(doc);
+                    else await enter.call(root);
+                } catch {
+                    // A denied request leaves the icon following the actual fullscreen element.
+                }
+            }
+        };
+    }
+    if (doc.fullscreenEnabled && typeof root.requestFullscreen === 'function' && typeof doc.exitFullscreen === 'function')
+        return controls(() => !!doc.fullscreenElement, root.requestFullscreen, doc.exitFullscreen);
+    if (doc.webkitFullscreenEnabled && typeof root.webkitRequestFullscreen === 'function' &&
+        typeof doc.webkitExitFullscreen === 'function')
+        return controls(() => !!doc.webkitFullscreenElement, root.webkitRequestFullscreen, doc.webkitExitFullscreen);
+    return null;
+}
+
 // Emscripten's standalone runtime imports the WASI clock and a few process calls.
 function workerOnly() {
     throw Error('Audio export needs its own worker.');
@@ -50,7 +78,14 @@ export async function instantiate(bytes, audioExport = {
             window.prompt('The manual could not open. Copy its address to try again later.', url);
         }
     }
-    const {instance} = await WebAssembly.instantiate(bytes, {wasi_snapshot_preview1: wasi, env: {openManual}, audioExport});
+    const fullscreen = fullscreenControls(globalThis);
+    const env = {
+        openManual,
+        canFullscreen: () => !!fullscreen,
+        inFullscreen: () => fullscreen.active(),
+        toggleFullscreen: () => fullscreen.toggle()
+    };
+    const {instance} = await WebAssembly.instantiate(bytes, {wasi_snapshot_preview1: wasi, env, audioExport});
     api = instance.exports;
     api.__wasm_call_ctors();
     return api;
