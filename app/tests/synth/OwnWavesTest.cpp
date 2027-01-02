@@ -89,14 +89,15 @@ TEST_CASE("a saved wave is in the list of every other sound, and each sound gets
     CHECK_FALSE(rig.button("Zigzag").getToggleState());
 }
 
-TEST_CASE("trying an own wave and going back to a built-in one leaves the sound as it was")
+TEST_CASE("choosing a built-in wave leaves the drawing in the sound")
 {
     OwnWavesRig rig;
     rig.keepElsewhere(tent);
-    const auto before = rig.sound();
     rig.choose("Tent");
     rig.choose("Saw");
-    CHECK(rig.sound() == before);
+    CHECK(rig.sound().controls.at("waveform") == ControlValue("saw"));
+    REQUIRE(rig.drawnWave() != nullptr);
+    CHECK(*rig.drawnWave() == tent);
 }
 
 TEST_CASE("a different wave of the same name is labelled as the sound's copy")
@@ -166,10 +167,10 @@ TEST_CASE("an own wave can be deleted after a question, and the sounds that use 
         CHECK(rig.instrument.waves().allNamed("Tent").empty());
         CHECK(*rig.drawnWave() == tent);
         CHECK(rig.deleteButton() == nullptr);
-        CHECK(rig.drawnInList() == "Steps, Tent"); // Only here, because this sound still plays it.
+        CHECK(rig.drawnInList() == "Steps, Tent");
 
         rig.choose("Saw");
-        CHECK(rig.drawnInList() == "Steps");
+        CHECK(rig.drawnInList() == "Steps, Tent");
         rig.app.workspace.undo();
         CHECK(*rig.drawnWave() == tent);
         rig.openNewSound();
@@ -452,4 +453,39 @@ TEST_CASE("a sound does not get the name of a wave in the same folder, so that D
     REQUIRE(rig.instrument.deletePreset());
     CHECK(rig.instrument.waves().allNamed("Tent").size() == 1);
     CHECK(rig.presets.allNamed("Zig").empty());
+}
+
+TEST_CASE("a note can still play the drawn wave after the sound switches to Saw")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere(tent);
+    rig.choose("Tent");
+    rig.armNote();
+    rig.choose("Saw");
+    rig.choose("Tent");
+    REQUIRE(rig.inArmedNote().at("instrument.1.waveform") == ControlValue("drawn"));
+    rig.app.workspace.showSide(PatternSide::notes);
+    rig.settle();
+    rig.choose("Saw");
+    CHECK(rig.sound().controls.at("waveform") == ControlValue("saw"));
+    REQUIRE(rig.drawnWave() != nullptr);
+    CHECK(*rig.drawnWave() == tent);
+}
+
+TEST_CASE("a deleted wave remains available in the other sound after choosing Saw")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere(tent);
+    rig.choose("Tent");
+    rig.openNewSound();
+    rig.choose("Tent");
+    rig.deleteButton()->onClick();
+    rig.presses.wait(1000);
+    rig.deleteButton()->onClick();
+    rig.settle();
+    rig.instrument.open(1);
+    rig.settle();
+    rig.choose("Saw");
+    REQUIRE(rig.drawnWave() != nullptr);
+    CHECK(*rig.drawnWave() == tent);
 }
