@@ -2540,3 +2540,81 @@ TEST_CASE("Stop follows the pad that replaced the second hit of a full chord")
     rig.workspace.enterStop();
     CHECK(rig.at(7, 2) == Slot{Stop{}});
 }
+
+TEST_CASE("Rec Snap rounds live notes on long and short shuffled steps")
+{
+    struct Hit {
+        RecSnap snap;
+        int milliseconds, step, parts;
+    };
+    // With 80% shuffle the first four steps start at 0, 175, 250 and 425 ms.
+    for (const auto hit : {Hit{RecSnap::four, 249, 0, 0}, Hit{RecSnap::four, 250, 4, 0},
+                           Hit{RecSnap::three, 212, 0, 0}, Hit{RecSnap::three, 213, 3, 0},
+                           Hit{RecSnap::two, 124, 0, 0}, Hit{RecSnap::two, 125, 2, 0},
+                           Hit{RecSnap::one, 88, 1, 0}, Hit{RecSnap::half, 86, 0, 12},
+                           Hit{RecSnap::third, 58, 0, 8}, Hit{RecSnap::third, 225, 1, 16},
+                           Hit{RecSnap::quarter, 231, 1, 18}, Hit{RecSnap::eighth, 164, 0, 21},
+                           Hit{RecSnap::eighth, 165, 1, 0}, Hit{RecSnap::eighth, 185, 1, 3}}) {
+        CAPTURE(hit.milliseconds);
+        RecordingRig rig;
+        REQUIRE(rig.app.workspace.change(setShuffle(Shuffle{80})));
+        CHECK(rig.app.workspace.recSnap() == RecSnap::one);
+        rig.app.workspace.setRecSnap(hit.snap);
+        rig.play();
+        rig.goTo(hit.milliseconds);
+        rig.touch(1, 48);
+        rig.wait(10);
+        rig.lift(1);
+        rig.goTo(800);
+        const auto* note = rig.noteAt(0, hit.step);
+        REQUIRE(note);
+        CHECK(note->offset.parts() == hit.parts);
+    }
+}
+
+TEST_CASE("Rec Snap keeps a pad chord on one subdivision and carries to the next pass")
+{
+    PadRig rig;
+    rig.workspace.setRecSnap(RecSnap::quarter);
+    rig.play();
+    rig.goTo(32);
+    const auto kick = rig.hitPad(1);
+    rig.goTo(70);
+    const auto hat = rig.hitPad(16);
+    rig.goTo(200);
+    rig.workspace.letGo(hat);
+    rig.workspace.letGo(kick);
+    rig.goTo(400);
+    REQUIRE(rig.noteAt(6, 0));
+    REQUIRE(rig.noteAt(7, 0));
+    CHECK(rig.noteAt(6, 0)->offset == NoteOffset{6});
+    CHECK(rig.noteAt(7, 0)->offset == NoteOffset{6});
+    rig.goTo(990);
+    const auto again = rig.hitPad(1);
+    rig.goTo(1050);
+    rig.workspace.letGo(again);
+    rig.goTo(1200);
+    REQUIRE(rig.noteAt(6, 0));
+    CHECK(rig.noteAt(6, 0)->offset == NoteOffset{});
+    CHECK_FALSE(rig.noteAt(6, 7));
+}
+
+TEST_CASE("Rec Snap clears the earlier delay when a live note meets a neighbour")
+{
+    for (const int neighbour : {0, 2}) {
+        CAPTURE(neighbour);
+        RecordingRig rig;
+        rig.put(0, neighbour, Note{.offset = NoteOffset{12}});
+        rig.app.workspace.setRecSnap(RecSnap::half);
+        rig.play();
+        rig.goTo(185);
+        rig.touch(1, 48);
+        rig.goTo(250);
+        rig.lift(1);
+        rig.goTo(400);
+        REQUIRE(rig.noteAt(0, neighbour));
+        REQUIRE(rig.noteAt(0, 1));
+        CHECK(rig.noteAt(0, std::min(neighbour, 1))->offset == NoteOffset{});
+        CHECK(rig.noteAt(0, std::max(neighbour, 1))->offset == NoteOffset{12});
+    }
+}
