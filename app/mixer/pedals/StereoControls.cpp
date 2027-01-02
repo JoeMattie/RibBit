@@ -106,7 +106,7 @@ void StereoKey::showChosen(bool isNowChosen)
 
 void StereoKey::hold(const juce::MouseEvent& event)
 {
-    MixerSlider::mouseDown(event.withNewPosition(juce::Point<float>{}));
+    SliderBox::mouseDown(event.withNewPosition(juce::Point<float>{}));
 }
 
 void StereoKey::turn(const juce::MouseEvent& event, float waySinceHold)
@@ -140,7 +140,8 @@ void StereoKey::step(int way)
 
 void StereoKey::mouseDown(const juce::MouseEvent& event)
 {
-    rightClick.uses(event);
+    if (!rightClick.uses(event))
+        onPress();
     onChoose();
 }
 
