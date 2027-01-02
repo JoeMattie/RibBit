@@ -1,4 +1,5 @@
 #include "PageWithButtons.h"
+#include "../TimeGoesBy.h"
 #include "controls/ButtonKey.h"
 #include "controls/ControlsArea.h"
 #include "controls/KeysField.h"
@@ -17,7 +18,13 @@ constexpr int elsewhere = 7; // Song, X or Y, Cut, Copy, All and the two Octaves
 
 struct GuidePage : PageWithButtons {
     juce::Component& logo() { return find<juce::Component>(page, "RibBit"); }
-    void pointAtLogo() { movePointer(logo(), logo().getLocalBounds().toFloat().getCentre()); }
+    void enterLogo() { movePointer(logo(), logo().getLocalBounds().toFloat().getCentre()); }
+    void pointAtLogo()
+    {
+        enterLogo();
+        letTimeGoBy(1050);
+    }
+    void clickLogo() { clickAt(logo(), logo().getLocalBounds().toFloat().getCentre()); }
     /// The one in the row of the open mixer.
     void pointAtFieldInRow()
     {
@@ -31,7 +38,7 @@ struct GuidePage : PageWithButtons {
     }
     void pointAtButton(const char* name)
     {
-        auto& target = find(page, name);
+        auto& target = button(name);
         movePointer(target, target.getLocalBounds().toFloat().getCentre());
     }
     void pointAtNotes() { movePointer(grid, centreOf({8, 8})); }
@@ -88,7 +95,7 @@ TEST_CASE("hovering over the RibBit logo shows shortcuts and points to Help with
         rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
         REQUIRE(target.getDescription() == "Patterns");
         auto* focus = juce::Component::getCurrentlyFocusedComponent();
-        rig.movePointer(logo, logo.getLocalBounds().toFloat().getCentre());
+        rig.pointAtLogo();
         REQUIRE(rig.isGuideShown());
         CHECK(rig.capOn("Play") == "F1");
         auto* tip = dynamic_cast<juce::TooltipClient*>(&logo);
@@ -102,24 +109,66 @@ TEST_CASE("hovering over the RibBit logo shows shortcuts and points to Help with
     }
 }
 
-TEST_CASE("the keys show only while the pointer is on the logo")
+TEST_CASE("crossing the logo to Song cancels the guide and a fresh hover gets a full second")
 {
     GuidePage rig;
+    rig.enterLogo();
     CHECK_FALSE(rig.isGuideShown());
-    for (int times = 0; times < 2; ++times) {
-        rig.pointAtLogo();
-        CHECK(rig.isGuideShown());
-        rig.pointAtNotes();
-        CHECK_FALSE(rig.isGuideShown());
-    }
+    letTimeGoBy(400);
+    CHECK_FALSE(rig.isGuideShown());
+    rig.pointAtButton("Song");
+    letTimeGoBy(1100);
+    CHECK_FALSE(rig.isGuideShown());
+
+    const auto start = juce::Time::getMillisecondCounter();
+    rig.enterLogo();
+    while (!rig.isGuideShown() && juce::Time::getMillisecondCounter() - start < 1500)
+        waitInRealTime(5);
+    REQUIRE(rig.isGuideShown());
+    CHECK(juce::Time::getMillisecondCounter() - start >= 1000);
+    rig.pointAtNotes();
+    CHECK_FALSE(rig.isGuideShown());
 }
 
-TEST_CASE("a click on the logo does not keep the keys there")
+TEST_CASE("clicking twice during the logo delay leaves no timer to reopen the guide")
 {
     GuidePage rig;
-    rig.clickAt(rig.logo(), rig.logo().getLocalBounds().toFloat().getCentre());
-    CHECK(rig.isGuideShown());
+    rig.enterLogo();
+    letTimeGoBy(200);
+    rig.clickLogo();
+    REQUIRE(rig.isGuideShown());
+    rig.clickLogo();
+    CHECK_FALSE(rig.isGuideShown());
+    letTimeGoBy(1100);
+    CHECK_FALSE(rig.isGuideShown());
     rig.pointAtNotes();
+    rig.pointAtLogo();
+    CHECK(rig.isGuideShown());
+}
+
+TEST_CASE("the logo pins the guide across exit and receives the next click through it")
+{
+    GuidePage rig;
+    SUBCASE("click immediately") { rig.clickLogo(); }
+    SUBCASE("click through the hover guide")
+    {
+        rig.pointAtLogo();
+        REQUIRE(rig.isGuideShown());
+        rig.clickLogo();
+    }
+    REQUIRE(rig.isGuideShown());
+    rig.pointAtNotes();
+    REQUIRE(rig.isGuideShown());
+    rig.clickSlot({6, 12});
+    CHECK(rig.workspace.cursor() == SlotPosition{6, 12});
+    letTimeGoBy(1100);
+    REQUIRE(rig.isGuideShown());
+    rig.enterLogo();
+    const auto centre = rig.page.getLocalPoint(&rig.logo(), rig.logo().getLocalBounds().getCentre());
+    CHECK(rig.page.getComponentAt(centre) == &rig.logo());
+    rig.clickLogo();
+    CHECK_FALSE(rig.isGuideShown());
+    letTimeGoBy(1100);
     CHECK_FALSE(rig.isGuideShown());
     CHECK(rig.app.editor.song() == rig.song);
 }

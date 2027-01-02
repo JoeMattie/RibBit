@@ -262,6 +262,7 @@ class PageView::Page final : public juce::Component,
                              private juce::ChangeListener,
                              private Toggles::Listener,
                              private juce::AsyncUpdater,
+                             private juce::Timer,
                              private juce::KeyListener {
 public:
     AppContext& appContext() { return context; }
@@ -491,12 +492,7 @@ public:
 
     void showHotkeys(bool areShown) override
     {
-        cancelPendingUpdate();
-        keyGuide.reset();
-        if (!areShown || !isPageInReach())
-            return;
-        keyGuide = std::make_unique<KeyGuide>(*this, [](char place) { return systemLetterAt(place); });
-        addAndMakeVisible(*keyGuide);
+        setGuideMode(areShown ? GuideMode::temporary : GuideMode::hidden);
     }
 
 #if !defined(__EMSCRIPTEN__)
@@ -958,27 +954,58 @@ private:
             triggerAsyncUpdate();
     }
 
+    enum class GuideMode { hidden, waiting, temporary, pinned };
+    static constexpr int hoverDelayMs = 1000;
+
+    void setGuideMode(GuideMode mode)
+    {
+        stopTimer();
+        guideMode = isPageInReach() ? mode : GuideMode::hidden;
+        if (guideMode == GuideMode::waiting) {
+            hoverStarted = juce::Time::getMillisecondCounter();
+            startTimer(hoverDelayMs);
+        }
+        cancelPendingUpdate();
+        keyGuide.reset();
+        if (guideMode == GuideMode::hidden || guideMode == GuideMode::waiting)
+            return;
+        keyGuide = std::make_unique<KeyGuide>(*this, [](char place) { return systemLetterAt(place); });
+        addAndMakeVisible(*keyGuide);
+    }
+
+    void timerCallback() override
+    {
+        // JUCE can count time before startTimer in the first tick.
+        const auto elapsed = juce::Time::getMillisecondCounter() - hoverStarted;
+        if (elapsed < hoverDelayMs)
+            startTimer(hoverDelayMs - static_cast<int>(elapsed));
+        else
+            setGuideMode(GuideMode::temporary);
+    }
+
     void handleAsyncUpdate() override
     {
         if (keyGuide != nullptr)
-            showHotkeys(true);
+            setGuideMode(guideMode);
     }
 
     void mouseEnter(const juce::MouseEvent& event) override
     {
-        if (event.originalComponent == &logo)
-            showHotkeys(true);
+        if (event.originalComponent == &logo && guideMode != GuideMode::pinned)
+            setGuideMode(event.source.isMouse() ? GuideMode::waiting : GuideMode::temporary);
     }
 
     void mouseExit(const juce::MouseEvent& event) override
     {
-        if (event.originalComponent == &logo)
-            showHotkeys(false);
+        if (event.originalComponent == &logo && guideMode != GuideMode::pinned)
+            setGuideMode(GuideMode::hidden);
     }
 
     void mouseDown(const juce::MouseEvent& event) override
     {
         auto* part = event.originalComponent;
+        if (part == &logo && event.source.isMouse() && event.mods.isLeftButtonDown())
+            setGuideMode(guideMode == GuideMode::pinned ? GuideMode::hidden : GuideMode::pinned);
         const bool patterns = part == &songs || part == &songs.groupButton() || songs.isParentOf(part);
         if (patterns || part == &grid || grid.isParentOf(part)) {
             if (context.workspace.openPatternSelection())
@@ -1084,7 +1111,9 @@ private:
     std::unique_ptr<juce::Component> question; // Or the progress of something.
     bool questionLetsShortcutsPass = false;
     SafePointer<juce::Component> guarded;
-    std::unique_ptr<KeyGuide> keyGuide; // While the pointer is on its field.
+    GuideMode guideMode = GuideMode::hidden;
+    juce::uint32 hoverStarted = 0;
+    std::unique_ptr<KeyGuide> keyGuide;
     std::unique_ptr<Drawer> drawer; // Never open together with a window or a question.
     // They know if it was deleted.
     juce::WeakReference<juce::Component> focusedBeforeDrawer, focusedBeforePanel, focusedBeforeQuestion;
