@@ -1518,6 +1518,33 @@ TEST_CASE("browsing pattern rows keeps the note and instrument on track 11")
     }
 }
 
+TEST_CASE("Switch grid focus keeps the left edge as the middle commands expand")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        const auto initial = rig.placeOfButton("Switch grid focus");
+        const auto check = [&] {
+            const auto focus = rig.placeOfButton("Switch grid focus");
+            const auto automation = rig.placeOfButton("Automation");
+            CHECK(focus == initial);
+            CHECK(focus.withX(automation.getX()) == automation);
+            CHECK(focus.getRight() < rig.placeOfButton("Back to start").getX());
+            const auto first = rig.placeOfButton("Back to start").getWidth();
+            CHECK(std::abs(first - rig.placeOfButton("Options").getWidth()) <= 1);
+            return first;
+        };
+        const auto sparse = check();
+        rig.workspace.select(SlotRect::spanning(RowsPage::start, {1, 5}));
+        rig.clickButton("Copy");
+        CHECK(check() < sparse);
+        rig.clickButton("Automation");
+        check();
+        rig.clickButton("Switch grid focus");
+        check();
+    }
+}
+
 TEST_CASE("Switch grid focus leaves both selections in place and redirects the pad")
 {
     for (const auto size : sizes) {
@@ -1530,6 +1557,9 @@ TEST_CASE("Switch grid focus leaves both selections in place and redirects the p
             CHECK(pointsIn(button, patterns ? red : green) == 0);
             const auto image = pictureOf(button);
             const auto active = patterns ? green : red;
+            auto& frame = *button.getParentComponent();
+            const auto border = frame.createComponentSnapshot(frame.getLocalBounds());
+            CHECK(border.getPixelAt(frame.getWidth() / 2, 1) == active);
             auto lower = image.getBounds();
             auto bottom = lower.removeFromRight(image.getWidth() / 2 - 3);
             const auto count = [&](juce::Rectangle<int> area, juce::Colour colour) {
@@ -1607,7 +1637,9 @@ TEST_CASE("Switch grid focus respects Track Lock and the covered Note Grid")
     CHECK(find<juce::Component>(rig.page, "Edit target").getDescription() == "Patterns");
     rig.clickButton("RACK");
     REQUIRE(rig.workspace.isGridCovered());
-    CHECK_FALSE(find(rig.page, "Switch grid focus").isEnabled());
+    auto& focus = find(rig.page, "Switch grid focus");
+    CHECK_FALSE(focus.isEnabled());
+    CHECK(pointsIn(focus, look::colour::ribbitGreen) > 0);
     rig.clickButton("Automation");
     CHECK(find<juce::Component>(rig.page, "Edit target").getDescription() == "Patterns");
     rig.clickButton("RACK");

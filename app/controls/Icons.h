@@ -64,7 +64,9 @@ enum class Icon {
     song
 };
 
-/// Draws a picture in the middle of an area, in the current colour. Enabled grid icons have a coloured arrow.
+juce::Colour gridArrowColour(bool patterns);
+
+/// Draws a picture in the middle of an area, in the current colour. Grid icons have a coloured arrow.
 void drawIcon(juce::Graphics&, Icon, juce::Rectangle<float> area, bool enabled = true);
 
 } // namespace iconsequence

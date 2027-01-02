@@ -152,6 +152,11 @@ Drawing drawingOf(Icon icon)
 
 } // namespace
 
+juce::Colour gridArrowColour(bool patterns)
+{
+    return patterns ? look::colour::ribbitGreen : look::colour::ribbitRed;
+}
+
 void drawIcon(juce::Graphics& g, Icon icon, juce::Rectangle<float> area, bool enabled)
 {
     const Drawing drawing = drawingOf(icon);
@@ -165,8 +170,9 @@ void drawIcon(juce::Graphics& g, Icon icon, juce::Rectangle<float> area, bool en
         const juce::Graphics::ScopedSaveState state{g};
         const bool up = icon == Icon::patternGrid;
         if (enabled)
-            g.setColour(up ? look::colour::ribbitGreen : look::colour::ribbitRed);
+            g.setColour(gridArrowColour(up));
         g.strokePath(juce::Drawable::parseSVGPath(up ? upperGrid : lowerGrid), stroke, fit);
+        g.setColour(gridArrowColour(up));
         const auto arrow = up ? "M19 21 V3 M15.5 7 L19 3 L22.5 7" : "M19 3 V21 M15.5 17 L19 21 L22.5 17";
         g.strokePath(juce::Drawable::parseSVGPath(arrow), stroke, fit);
     }
