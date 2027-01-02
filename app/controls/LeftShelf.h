@@ -47,6 +47,7 @@ public:
     void addPlayingColumn(ToolButton& setNotes, ToolButton& pads, ToolButton& computer, ToolButton& keytar,
                           ToolButton& metronome);
     void setPatternTarget(bool patterns);
+    void refresh();
     std::function<void()> selectPatterns;
     std::function<void(int)> stepPattern;
     std::function<void(int)> changePatternNumber;
@@ -75,7 +76,6 @@ private:
     void connectStepButton(ToolButton&, int steps, Press&);
     void addPitchButtons();
     ShelfHotkeys::Buttons buttonsInOrder();
-    void refresh();
     void placeBank(bool showsNotes);
     void togglesChanged() override;
     void refreshStopNote(bool showsNotes);

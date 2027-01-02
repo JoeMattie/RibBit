@@ -41,6 +41,8 @@ public:
         return !arranger.whyNot(step > 0 ? Action::numberUp : Action::numberDown);
     }
 
+    std::function<void()> onNumberButtonsChanged;
+
     bool isTappingSlot() const { return tappingSlot; }
 
     void paint(juce::Graphics&) override;

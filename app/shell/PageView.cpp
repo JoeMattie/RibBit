@@ -283,6 +283,7 @@ public:
                 songs.deleteSelection();
             return true;
         };
+        songs.onNumberButtonsChanged = [this] { shelf.refresh(); };
         shelf.selectPatterns = [this] { songs.pressSelect(); };
         shelf.stepPattern = [this](int steps) { songs.moveSelector({.steps = steps}); };
         shelf.changePatternNumber = [this](int step) { songs.changePatternNumber(step); };

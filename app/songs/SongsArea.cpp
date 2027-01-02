@@ -372,12 +372,16 @@ void SongsArea::refresh()
 
 void SongsArea::refreshButtons()
 {
+    const bool couldRaise = numberUp.isEnabled();
+    const bool couldLower = numberDown.isEnabled();
     explainButtons();
     refreshGroupButtons();
     const juce::String finishFirst = workspace.openPatternSelection() ? "Finish Select in the Pattern Grid first."
                                                                     : "Finish Clone or Select in the Note Grid first.";
     for (const auto& [action, button] : actionButtons)
         button->allowUnless(workspace.isHalfDone() ? finishFirst : arranger.whyNot(action));
+    if (onNumberButtonsChanged && (couldRaise != numberUp.isEnabled() || couldLower != numberDown.isEnabled()))
+        onNumberButtonsChanged();
 }
 
 void SongsArea::explainButtons()
