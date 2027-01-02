@@ -180,3 +180,15 @@ TEST_CASE("Vinyl sliders glide while Stop waits for its step")
         CHECK(slide.valueAt(0.5 * static_cast<double>(slide.begins + slide.ends)) == doctest::Approx(middle));
     }
 }
+
+TEST_CASE("Vinyl Stop finishes braking while Master Mix is dry")
+{
+    Record record(48000);
+    Vinyl pedal = clean;
+    pedal.mix = VinylMix{0};
+    pedal.stop = true;
+    record.play(pedal, 48000);
+    pedal.mix = VinylMix{100};
+    const auto wet = record.play(pedal, 12000);
+    CHECK(loudestSample(std::span(wet).last(6000)) == 0);
+}
