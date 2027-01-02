@@ -48,7 +48,7 @@ public:
     using OwnPresetsOf<Content>::changes;
 
     const std::vector<OwnPreset>& all() const override { return list.all(); }
-    std::vector<std::string> folders() const override { return list.folders(); }
+    std::vector<std::string> folders() const override { return isRead ? list.folders() : std::vector<std::string>{}; }
     // These are refused until the list has been read, which takes a moment after the start.
     Status makeFolder(const std::string& name) override;
     Status renameFolder(const std::string& folder, const std::string& newName) override;
