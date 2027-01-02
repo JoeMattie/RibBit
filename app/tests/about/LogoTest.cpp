@@ -506,12 +506,15 @@ TEST_CASE("the corner logo shows the configured build beside the artwork")
         Page page{size.x, size.y};
         CHECK(page.logo->getDescription() == CONFIGURED_VERSION);
         const auto picture = page.pictureOf(*page.logo, 1.0f);
-        const auto right = Drawn{page.artwork(1.0f)}.bounds.getRight();
+        const auto artwork = Drawn{page.artwork(1.0f)}.bounds;
+        const auto right = artwork.getRight();
         const auto version = boundsWhere(picture, [&](int x, int y) {
             return x >= right && !same(picture.getPixelAt(x, y), around);
         });
         CHECK_FALSE(version.isEmpty());
         CHECK(version.getX() > right);
-        CHECK(picture.getBounds().reduced(1).contains(version));
+        CHECK(picture.getBounds().reduced(1, 0).contains(version));
+        CHECK(version.getBottom() == artwork.getBottom());
+        CHECK(version.getHeight() <= artwork.getHeight() / 4);
     }
 }

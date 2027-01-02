@@ -42,10 +42,15 @@ void Logo::paint(juce::Graphics& g)
     g.addTransform(juce::AffineTransform::translation(-inPixels.getPosition()).scaled(1.0f / pixels));
     auto area = inPixels.expanded(0.01f).getLargestIntegerWithin();
     if (version.isNotEmpty()) {
-        const auto label = area.removeFromRight(area.getWidth() / 7).reduced(1, 0);
+        const auto label = area.removeFromRight(area.getWidth() / 7).reduced(1, 0).toFloat();
+        const auto font = look::font::label().withHeight(0.31f * label.getHeight());
+        juce::GlyphArrangement glyphs;
+        glyphs.addFittedText(font, version, label.getX(), label.getY(), label.getWidth(), label.getHeight(),
+                             juce::Justification::centred, 1, 0.3f);
+        juce::Path digits;
+        glyphs.createPath(digits);
         g.setColour(look::colour::text);
-        g.setFont(look::font::label().withHeight(0.4f * static_cast<float>(area.getHeight())));
-        g.drawFittedText(version, label, juce::Justification::centred, 1, 0.3f);
+        g.fillPath(digits, juce::AffineTransform::translation(0, label.getBottom() - digits.getBounds().getBottom()));
     }
     const auto step = juce::jmin(area.getWidth() / columns, area.getHeight() / rows);
 
