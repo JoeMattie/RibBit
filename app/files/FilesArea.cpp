@@ -21,36 +21,6 @@ constexpr int switchWidth = 74;
 
 constexpr auto command = juce::ModifierKeys::commandModifier; // Cmd on a Mac and Ctrl on Windows.
 
-#if defined(__EMSCRIPTEN__)
-extern "C" [[clang::import_name("canFullscreen")]] bool canFullscreen();
-extern "C" [[clang::import_name("inFullscreen")]] bool inFullscreen();
-extern "C" [[clang::import_name("toggleFullscreen")]] void toggleFullscreen();
-
-class FullscreenButton final : public juce::TextButton {
-public:
-    FullscreenButton()
-    {
-        setName("Toggle fullscreen");
-        setTooltip(getName());
-        onClick = [] { toggleFullscreen(); };
-    }
-
-    void paintButton(juce::Graphics& g, bool hovered, bool pressed) override
-    {
-        juce::TextButton::paintButton(g, hovered, pressed);
-        g.setColour(look::colour::text);
-        const bool collapse = inFullscreen();
-        for (int x : {5, 15})
-            for (int y : {5, 15}) {
-                const bool left = (x == 5) != collapse;
-                const bool top = (y == 5) != collapse;
-                g.fillRect(x, top ? y : y + 4, 6, 2);
-                g.fillRect(left ? x : x + 4, y, 2, 6);
-            }
-    }
-};
-#endif
-
 using Action = void (SongDesk::*)();
 
 // Null when this key is no shortcut for the desk.
@@ -127,13 +97,6 @@ FilesArea::FilesArea(AppContext& appContext)
 
     addAndMakeVisible(*title);
     addAndMakeVisible(song);
-#if defined(__EMSCRIPTEN__)
-    if (canFullscreen()) {
-        fullscreen = std::make_unique<FullscreenButton>();
-        addAndMakeVisible(*fullscreen);
-        look::setSmallWords(cancel);
-    }
-#endif
     addChildComponent(cancel);
     refreshButtons();
     addAndMakeVisible(songs);
@@ -265,6 +228,14 @@ void FilesArea::paint(juce::Graphics& g)
     look::drawPanel(g, getLocalBounds());
 }
 
+void FilesArea::placeOptions(juce::TextButton& button)
+{
+    options = &button;
+    addAndMakeVisible(button);
+    look::setSmallWords(cancel);
+    resized();
+}
+
 void FilesArea::resized()
 {
     title->setBounds(titlePlace(getLocalBounds()));
@@ -272,21 +243,16 @@ void FilesArea::resized()
     songs.setBounds(buttons.removeFromRight(switchWidth));
     buttons.removeFromRight(gapBeforeSwitch);
     if (cancel.isVisible()) {
-        auto widthForCancel = (buttons.getWidth() - gapBetweenButtons) / 2;
-#if defined(__EMSCRIPTEN__)
-        if (fullscreen)
-            widthForCancel = 46;
-#endif
-        cancel.setBounds(buttons.removeFromRight(widthForCancel));
+        const int width = options ? 38 : (buttons.getWidth() - gapBetweenButtons) / 2;
+        cancel.setBounds(buttons.removeFromRight(width));
         buttons.removeFromRight(gapBetweenButtons);
     }
-#if defined(__EMSCRIPTEN__)
-    if (fullscreen) {
+    if (options) {
         look::setSmallWords(song, cancel.isVisible());
-        fullscreen->setBounds(buttons.removeFromRight(buttonHeight));
+        look::setSmallWords(*options, cancel.isVisible());
+        options->setBounds(buttons.removeFromRight(cancel.isVisible() ? 40 : 63));
         buttons.removeFromRight(gapBetweenButtons);
     }
-#endif
     song.setBounds(buttons);
 }
 

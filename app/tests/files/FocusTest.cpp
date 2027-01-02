@@ -581,6 +581,12 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
     rig.app.workspace.copy(); // Now none of the buttons is grey.
     rig.settle();
 
+    rig.button("Song").grabKeyboardFocus();
+    rig.type(tab);
+    auto& options = test::find(rig.page, "Options");
+    CHECK(rig.focused() == &options);
+    CHECK(options.isAccessible());
+
     const juce::StringArray transport{"Group", "Play", "Loop", "Follow", "Write notes", "Step up", "Step back",
                                       "Step forward", "Step down", "Playback Volume", "Undo", "Redo"};
     auto& header = test::find<juce::Component>(rig.page, "Transport");
@@ -603,7 +609,7 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
         order.addArray({"Cut", "Copy", "Paste", "Wrap"});
     }
     order.addArray({"Select all", "Select between two slots", "Rotate", "Dragging moves notes and patterns",
-                    "Glide", "Velocity", "Offset", "Tempo", "Shuffle %", "Half speed", "Reverse", "Options",
+                    "Glide", "Velocity", "Offset", "Tempo", "Shuffle %", "Half speed", "Reverse",
                     "Automation", "RACK", "Mixer", "Grid", "Piano", "Instrument Edit", "FX Shelf"});
     order.addArray(shelf);
     rig.button("Redo").grabKeyboardFocus();

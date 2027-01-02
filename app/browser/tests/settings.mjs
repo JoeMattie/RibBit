@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 export async function checkSettings({call, evaluate, click, picture, scale, until, openOptions, firstTrackY}) {
     async function openSkins() {
         await openOptions();
-        await click(1028, 312); // Settings
+        await click(265, 209); // Settings
         await click(495, 590); // Skins
     }
     async function key(name) {

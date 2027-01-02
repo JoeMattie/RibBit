@@ -23,7 +23,7 @@ const port = await until(() => {
   catch (e) { if (e.code !== 'ENOENT') throw e; }
 }, 'isolated Chrome');
 const cdp = 'http://127.0.0.1:'+port;
-async function run(spec, evidence) {
+async function run(spec, evidence, mode) {
   const {width,height} = spec;
   const page = await (await fetch(cdp+'/json/new?about:blank',{method:'PUT'})).json();
   const ws = new WebSocket(page.webSocketDebuggerUrl);
@@ -43,7 +43,7 @@ async function run(spec, evidence) {
     if (r.exceptionDetails) throw Error(r.exceptionDetails.text);
     return r.result.value;
   };
-  const row = {width,height,errors:[],audio:[]};
+  const row = {width,height,mode,errors:[],audio:[]};
   evidence.push(row);
   ws.onmessage = ({data}) => {
     const msg = JSON.parse(data);
@@ -87,6 +87,14 @@ async function run(spec, evidence) {
       };`});
     // Start each size with an empty song instead of recovering the previous run's edits.
     await call('Storage.clearDataForOrigin',{origin:new URL(origin).origin,storageTypes:'local_storage'});
+    if (mode === 'unsupported')
+      await call('Page.addScriptToEvaluateOnNewDocument',{source:`
+        for (const name of ['fullscreenEnabled','webkitFullscreenEnabled'])
+          Object.defineProperty(document, name, {value:false});`});
+    if (mode === 'standalone')
+      await call('Page.addScriptToEvaluateOnNewDocument',{source:`
+        const media = window.matchMedia.bind(window);
+        window.matchMedia = query => query === '(display-mode: standalone)' ? media('all') : media(query);`});
     await call('Page.navigate',{url:origin});
     await until(async () => {
       assert.deepEqual(row.errors,[]);
@@ -127,6 +135,24 @@ async function run(spec, evidence) {
       const {data} = await call('Page.captureScreenshot',{format:'png'});
       writeFileSync('captures/chrome-'+width+'-'+stage+'.png',Buffer.from(data,'base64'));
     }
+    const click = async (x,y) => {
+      await mouse('mousePressed',x,y);
+      await mouse('mouseReleased',x,y);
+    };
+    const toggleOptions = () => click(95,47);
+    if (mode !== 'browser') {
+      await toggleOptions();
+      await picture(mode);
+      const hasInk = x => evaluate(`document.querySelector('canvas').getContext('2d')
+        .getImageData(Math.round(${x*scale}),Math.round(135*${scale}),Math.round(70*${scale}),Math.round(38*${scale}))
+        .data.some((value,i) => i%4 === 0 && value > 160)`);
+      assert(await hasInk(352), 'Playhead in the open drawer');
+      assert(!await hasInk(435), 'no fullscreen button');
+      await click(470,154);
+      assert(!await evaluate('!!document.fullscreenElement'));
+      assert.deepEqual(row.errors,[]);
+      return;
+    }
     await picture('desktop');
     assert.equal(await evaluate('window.peak'),0);
     const firstTrackY = 198;
@@ -138,38 +164,35 @@ async function run(spec, evidence) {
     await mouse('mousePressed',610,766);
     row.peak = await until(()=>evaluate('window.peak'),'piano output');
     await mouse('mouseReleased',610,766);
-    const click = async (x,y) => {
-      await mouse('mousePressed',x,y);
-      await mouse('mouseReleased',x,y);
-    };
     const fullscreen = () => evaluate('!!document.fullscreenElement');
     // Compare the outer and inner ends of the top left corner, independent of the hover fill.
     const expanding = () => evaluate(`(() => {
       const ctx = document.querySelector('canvas').getContext('2d');
       const ink = (x,y) => ctx.getImageData(Math.floor(x*${scale}),Math.floor(y*${scale}),1,1).data[0];
-      return ink(106,40) > ink(110,44);
+      return ink(463,138) > ink(467,142);
     })()`);
-    assert(await expanding());
+    await toggleOptions();
+    await until(expanding,'fullscreen in Options');
     const enter = async () => {
-      await click(113,47);
+      await click(470,154);
       await until(async () => await fullscreen() && !await expanding(),'fullscreen and collapse icon');
     };
     await enter();
     await picture('fullscreen');
-    await click(113,47);
+    await click(470,154);
     await until(async () => !await fullscreen() && await expanding(),'exit button');
     await enter();
     await evaluate('void document.exitFullscreen()');
     await until(async () => !await fullscreen() && await expanding(),'external fullscreen exit');
-    const openOptions = () => click(1062,toolbarY);
+    await toggleOptions(); // Close the drawer.
     const edited = await until(async () => {
       const step = await firstStep();
       return step !== empty && step;
     },'written note');
     await evaluate(`window.open = () => null;
       window.prompt = (message, address) => { window.manualAddress = address; }`);
-    await openOptions();
-    await click(1230,312);
+    await toggleOptions();
+    await click(470,209);
     assert.equal(await evaluate('window.manualAddress'),'https://github.com/JoeMattie/RibBit/blob/main/docs/manual.md');
     assert.equal(await firstStep(),edited);
     await click(1080,84);
@@ -203,7 +226,7 @@ async function run(spec, evidence) {
     await until(async () => await mixerRegion() !== grid,'mixer panel');
     await picture('mixer');
     if (spec === cases.at(-1))
-      await checkSettings({call, evaluate, click, picture, scale, until, openOptions, firstTrackY});
+      await checkSettings({call, evaluate, click, picture, scale, until, openOptions:toggleOptions, firstTrackY});
     assert.deepEqual(row.errors,[]);
   } finally {
     ws.close();
@@ -211,8 +234,8 @@ async function run(spec, evidence) {
   }
 }
 const evidence=[];
-for (const spec of cases) {
-  try { await run(spec,evidence); }
+for (const spec of cases) for (const mode of ['browser','unsupported','standalone']) {
+  try { await run(spec,evidence,mode); }
   catch (e) { evidence.at(-1).failure=String(e); process.exitCode=1; }
   console.log(JSON.stringify(evidence.at(-1)));
   writeFileSync('captures/chrome.json',JSON.stringify(evidence,null,2));

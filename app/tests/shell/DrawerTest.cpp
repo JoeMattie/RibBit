@@ -149,7 +149,7 @@ TEST_CASE("the Options drawer opens directly below its button in every window")
         CHECK_FALSE(drawer.intersects(button));
         for (const char* title : {"Write notes", "Automation", "RACK", "Mixer", "Piano", "Instrument Edit", "FX Shelf"})
             CHECK_FALSE(drawer.intersects(rig.onPage(find(rig.page, title))));
-        CHECK_FALSE(drawer.intersects(rig.onPage(*partOf<ControlsArea>(rig.page))));
+        CHECK(drawer.intersects(rig.onPage(*partOf<ControlsArea>(rig.page))));
         CHECK(drawer.getY() - button.getBottom() <= look::size::gap * size.x / layout::pageWidth + 1);
         CHECK(drawer.getY() >= button.getBottom());
         CHECK(drawer.getX() < button.getX());
@@ -157,7 +157,7 @@ TEST_CASE("the Options drawer opens directly below its button in every window")
     }
 }
 
-TEST_CASE("the Options drawer stays at the right edge when Velocity and Offset become available")
+TEST_CASE("the Options drawer stays at the left edge when Velocity and Offset become available")
 {
     PageRig rig;
     rig.put(0, 1, noteWith(60));
@@ -169,10 +169,8 @@ TEST_CASE("the Options drawer stays at the right edge when Velocity and Offset b
     const auto button = rig.onPage(rig.options());
     REQUIRE(button == before);
     const auto drawer = rig.onPage(*partOf<OptionsArea>(rig.page));
-    const int rightLimit = rig.page.getWidth() - look::size::gap;
-    CHECK(button.getCentreX() + drawer.getWidth() / 2 > rightLimit);
-    CHECK(drawer.getRight() == rightLimit);
-    CHECK(drawer.getX() >= look::size::gap);
+    CHECK(drawer.getX() == look::size::gap);
+    CHECK(drawer.getRight() < rig.page.getWidth() - look::size::gap);
     CHECK_FALSE(drawer.intersects(rig.onPage(find(rig.page, "Write notes"))));
     CHECK(drawer.getX() < button.getX());
     CHECK(drawer.getRight() > button.getRight());
@@ -196,17 +194,17 @@ TEST_CASE("the Options drawer takes clicks over notes without moving the context
         CHECK(rig.onPage(bar) == before);
         CHECK(rig.onPage(rig.options()) == button);
 
-        auto& control = find(rig.page, "Hear step");
-        const bool wasOn = rig.app.toggles.isOn(Toggle::hearStep);
-        const auto point = grid.getLocalPoint(&control, control.getLocalBounds().toFloat().getCentre());
+        auto& drawer = *partOf<OptionsArea>(rig.page);
+        const auto point = grid.getLocalPoint(&drawer, drawer.getLocalBounds().toFloat().removeFromBottom(6).getCentre());
         const auto slot = grid.slotPlaces().slotAt(point);
         REQUIRE(slot.has_value());
         rig.put(slot->track, slot->step, noteWith(60));
         rig.app.workspace.tapSlot({0, 0});
         const Song song = rig.app.editor.song();
         rig.clickAt(grid, point);
-        CHECK(rig.app.toggles.isOn(Toggle::hearStep) != wasOn);
         REQUIRE(rig.isDrawerOpen());
+        rig.clickOn(find(rig.page, "Hear step"));
+        CHECK_FALSE(rig.app.toggles.isOn(Toggle::hearStep));
         CHECK(rig.app.workspace.cursor() == SlotPosition{0, 0});
         CHECK(rig.app.editor.song() == song);
 

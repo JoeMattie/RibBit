@@ -62,6 +62,7 @@ public:
         : workspace(context.workspace), volume(context.listeningVolume, context.heard)
     {
         setTitle("Transport");
+        setInterceptsMouseClicks(false, true);
         setFocusContainerType(FocusContainerType::focusContainer);
         const auto cell = [](int column, int row) {
             return juce::Rectangle{8 + column * 56, 6 + row * 50, 52, 44};
@@ -129,7 +130,40 @@ public:
     }
 
     ~Transport() override { workspace.removeListener(this); }
-    void paint(juce::Graphics& g) override { look::drawPanel(g, getLocalBounds()); }
+    void paint(juce::Graphics& g) override
+    {
+        const auto top = getLocalBounds().withHeight(106);
+        g.reduceClipRegion(top);
+        look::drawPanel(g, top);
+    }
+
+    void paintOverChildren(juce::Graphics& g) override
+    {
+        constexpr float k = 4.41828f; // Cubic control distance for an 8 px quarter circle.
+        juce::Path panel;
+        panel.startNewSubPath(9, 1);
+        panel.lineTo(384, 1);
+        panel.cubicTo(384 + k, 1, 392, 9 - k, 392, 9);
+        panel.lineTo(392, 97);
+        panel.cubicTo(392, 97 + k, 384 + k, 105, 384, 105);
+        panel.lineTo(221, 105);
+        panel.cubicTo(221 - k, 105, 213, 113 - k, 213, 113);
+        panel.lineTo(213, 155);
+        panel.cubicTo(213, 155 + k, 205 + k, 163, 205, 163);
+        panel.lineTo(9, 163);
+        panel.cubicTo(9 - k, 163, 1, 155 + k, 1, 155);
+        panel.lineTo(1, 9);
+        panel.cubicTo(1, 9 - k, 9 - k, 1, 9, 1);
+        panel.closeSubPath();
+        {
+            juce::Graphics::ScopedSaveState state(g);
+            g.reduceClipRegion(getLocalBounds().withTop(100));
+            g.setColour(look::colour::panel);
+            g.fillPath(panel);
+        }
+        g.setColour(juce::Colour{0xff97a3b3});
+        g.strokePath(panel, juce::PathStrokeType{2});
+    }
 
 private:
     void sliderValueChanged(juce::Slider* fader) override
@@ -295,9 +329,10 @@ public:
         shelf.stepPattern = [this](int steps) { songs.moveSelector({.steps = steps}); };
         shelf.changePatternNumber = [this](int step) { songs.changePatternNumber(step); };
         shelf.canChangePatternNumber = [this](int step) { return songs.canChangePatternNumber(step); };
+        files.placeOptions(controls.optionsButton());
         place(files, bounds.files);
         place(songs, bounds.songs);
-        place(transport, bounds.transport);
+        place(transport, bounds.transport.withBottom(bounds.gridViews.getBottom()));
         place(grid, bounds.grid);
         addChildComponent(gridView);
         gridView.setScrollBarsShown(true, false);
@@ -316,6 +351,7 @@ public:
         place(switchRow, commands.removeFromLeft(ViewButtonRow::buttonWidth + 2 * inset)
                              .withHeight(bounds.gridViews.getHeight()));
         commands.removeFromLeft(6);
+        commands.setRight(bounds.gridViews.getX() - 11);
         place(controls, commands);
         place(edits, commands);
         const auto patterns = songs.editButtons();

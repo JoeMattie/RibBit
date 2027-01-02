@@ -22,6 +22,7 @@ public:
     ViewButton& automationButton() { return automation; }
     MixerButton& mixerButton() { return mixer; }
 
+    juce::TextButton& optionsButton() { return options; }
     void setPatternTarget(bool);
     struct FooterButtons {
         ToolButton &toStart, &clear, &clone, &repeat, &select, &rotate, &halfSpeed, &reverse;
@@ -86,8 +87,7 @@ private:
     ToolButton wrap{Icon::loop, "Wrap", "Wrap", "Paste continues at the start of each track after step 32"};
     ToolButton selectAll{Icon::selectAll, "All", "Select all"};
     ToolButton dragAction{Icon::dragMoves, "", ""}; // refresh() names it.
-    ToolButton options{Icon::options, "Options", "Options",
-                       "Shows the switches for editing and for the playhead, Settings and About"};
+    juce::TextButton options{"Options"};
     MixerButton mixer;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlsArea)

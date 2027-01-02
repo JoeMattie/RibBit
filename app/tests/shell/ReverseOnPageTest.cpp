@@ -210,13 +210,11 @@ TEST_CASE("the triangle of Play points to the left while Reverse is on, and the 
     CHECK_FALSE(play.getTooltip().contains("Reverse"));
 }
 
-TEST_CASE("Reverse stands between half speed and Options, and is as large as half speed")
+TEST_CASE("Reverse follows half speed, and is as large as half speed")
 {
     Page rig;
     auto& halfSpeed = find<ToolButton>(rig.page, "Half speed");
-    const auto& options = find(rig.page, "Options");
     CHECK(rig.button.getX() == halfSpeed.getRight() + 4);
-    CHECK(options.getX() == rig.button.getRight() + 4);
     CHECK(rig.button.getY() == halfSpeed.getY());
     CHECK(rig.button.getHeight() == halfSpeed.getHeight());
     CHECK(std::abs(rig.button.getWidth() - halfSpeed.getWidth()) <= 1);

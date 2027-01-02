@@ -29,6 +29,7 @@ public:
     void openSongWindow();
     bool isSongWindowOpen() const { return songWindow != nullptr; }
     void refreshButtons();
+    void placeOptions(juce::TextButton&);
 
     // Where the logo and the title are when the area has these bounds.
     static juce::Rectangle<int> logoPlace(juce::Rectangle<int> area);
@@ -69,9 +70,7 @@ private:
     SongDesk& desk;
     std::unique_ptr<SongTitle> title;
     ButtonWithKey song{"Song"};
-#if defined(__EMSCRIPTEN__)
-    std::unique_ptr<juce::Button> fullscreen;
-#endif
+    juce::TextButton* options = nullptr;
     ButtonWithKey cancel{"Cancel"};
     SongSwitch songs;
     bool canChangeSongs = true; // As the switch shows it.

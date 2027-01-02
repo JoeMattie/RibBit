@@ -8,6 +8,9 @@ namespace iconsequence {
 
 namespace {
 
+constexpr int playbackWidth = 204;
+constexpr int playbackGap = 11;
+
 juce::String offsetText(int index)
 {
     const int parts = NoteOffset::choices[static_cast<size_t>(index)];
@@ -159,13 +162,17 @@ void ControlsArea::connectNoteTools()
 
 void ControlsArea::connectOptions()
 {
-    options.setOn(false);
-    connect(options, [this] {
+    options.setToggleable(true);
+    options.setTitle("Options");
+    options.setMouseClickGrabsKeyboardFocus(false);
+    addAndMakeVisible(options);
+    options.setTooltip("Shows the switches for editing and for the playhead, Settings and About");
+    options.onClick = [this] {
         if (context.panels.isDrawerOpen())
             context.panels.closeDrawer();
         else
             context.panels.openDrawer(options, std::make_unique<OptionsArea>(context));
-    });
+    };
 }
 
 void ControlsArea::setPatternTarget(bool patterns)
@@ -270,7 +277,10 @@ void ControlsArea::refreshDragAction()
 
 void ControlsArea::paint(juce::Graphics& g)
 {
-    look::drawPanel(g, getLocalBounds());
+    auto panel = getLocalBounds();
+    if (!footer.empty())
+        panel.removeFromRight(playbackWidth + playbackGap);
+    look::drawPanel(g, panel);
 }
 
 void ControlsArea::placeFooter(FooterButtons buttons, PatternButtons patterns, std::function<void()> refreshHotkeys)
@@ -322,7 +332,6 @@ void ControlsArea::placeFooter(FooterButtons buttons, PatternButtons patterns, s
         {&shuffle,                 always,    always,     always},
         {&buttons.halfSpeed,       always,    always,     always},
         {&buttons.reverse,         always,    always,     always},
-        {&options,                 always,    always,     always},
     };
     int order = 1;
     for (const auto& command : footer) {
@@ -349,7 +358,10 @@ void ControlsArea::layoutFooter()
         if (visible)
             commands.push_back(command.part);
     }
-    row.place(getLocalBounds().withY(4).withHeight(look::size::touchTarget), std::move(commands));
+    auto area = getLocalBounds().withHeight(look::size::touchTarget + 4);
+    row.setPlaybackArea(area.removeFromRight(playbackWidth));
+    area.removeFromRight(playbackGap);
+    row.place(area.withTrimmedTop(4), std::move(commands));
 }
 
 void ControlsArea::resized()

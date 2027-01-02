@@ -54,15 +54,21 @@ void ValueSliderRow::layout()
 {
     const int count = static_cast<int>(parts.size());
     if (!active || !active->isVisible() || count < 2) {
-        distribute(parts, 0, count, area);
+        const int fixed = playbackArea.isEmpty() ? 0 : 4;
+        distribute(parts, 0, count - fixed, area);
+        distribute(parts, count - fixed, fixed, playbackArea);
     } else {
+        const auto available = playbackArea.isEmpty() ? area : area.withRight(playbackArea.getRight());
         const int left = static_cast<int>(std::ranges::find(parts, active) - parts.begin());
         const int right = count - left - 1;
         const int width = anchor ? dragWidth : openWidth;
-        const int x = anchor.value_or(area.getX() + (area.getWidth() - width) * left / (count - 1));
+        const int spread = (available.getWidth() - width) * left / (count - 1);
+        // A drag at zero Shuffle would otherwise push Half speed and Reverse out of the row.
+        const int latest = available.getRight() - width - right * (look::size::touchTarget + sliderGap);
+        const int x = std::min(anchor.value_or(available.getX() + spread), latest);
         distribute(parts, 0, left, area.withRight(x - sliderGap));
         active->setBounds(x, area.getY(), width, area.getHeight());
-        distribute(parts, left + 1, right, area.withLeft(x + width + sliderGap));
+        distribute(parts, left + 1, right, available.withLeft(x + width + sliderGap));
     }
     for (auto* part : parts)
         if (auto* value = dynamic_cast<NumberControl*>(part))

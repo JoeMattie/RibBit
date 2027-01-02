@@ -11,6 +11,7 @@ class NumberControl;
 /// Keep the row alive as long as its number controls.
 class ValueSliderRow {
 public:
+    void setPlaybackArea(juce::Rectangle<int> bounds) { playbackArea = bounds; }
     void place(juce::Rectangle<int>, std::vector<juce::Component*> buttons);
 
 private:
@@ -18,7 +19,7 @@ private:
     void open(NumberControl*, std::optional<int> dragLeft = {});
     void layout();
 
-    juce::Rectangle<int> area;
+    juce::Rectangle<int> area, playbackArea;
     std::vector<juce::Component*> parts;
     NumberControl* active = nullptr;
     std::optional<int> anchor;
