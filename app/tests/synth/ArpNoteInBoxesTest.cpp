@@ -499,3 +499,18 @@ TEST_CASE("nobody can type into a box while it shows a chord that is held")
     CHECK(box.isTyping());
     rig.checkSoundIsAsBefore();
 }
+
+TEST_CASE("typing the displayed arp pitch applies it to the other selected notes")
+{
+    BoxesRig rig;
+    rig.app.toggles.set(Toggle::velocityChangesSelection, true);
+    rig.app.workspace.select(SlotRect::spanning(arpSlot, plainSlot));
+    rig.settle();
+    const auto before = rig.app.editor.song();
+    rig.typeInto("arpeggio_2", "4");
+    CHECK(rig.chordAt(otherArpSlot).at(1) == 4);
+    CHECK(rig.chordAt(arpSlot) == arpOf(majorChord));
+    CHECK_FALSE(rig.noteAt(plainSlot).arp);
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == before);
+}
