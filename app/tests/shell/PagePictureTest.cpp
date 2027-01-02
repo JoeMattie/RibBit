@@ -1698,3 +1698,44 @@ TEST_CASE("Arp fits on the shelf and scrolls to the last sound")
         CHECK(rig.app.editor.song().instruments.front().name == sounds.back().sound.name);
     }
 }
+
+TEST_CASE("favorite stars keep their fill on ordinary and selected sound tiles")
+{
+    for (const int width : {960, 1280}) {
+        CAPTURE(width);
+        PageWithNotes rig;
+        auto& page = *rig.page;
+        page.setSize(width, width * 5 / 8);
+        HiddenWindow window{page};
+        auto time = juce::Time::currentTimeMillis();
+        const auto press = [&](juce::Button& button) {
+            window.click(button, time += 500);
+            deliverMessages();
+        };
+        press(find(page, "Sound: " + juce::String{rig.app.editor.song().instruments.front().name}));
+        const auto& sounds = factoryPresets(Family::kick);
+        const auto name = [&](size_t index) { return juce::String{sounds.at(index).sound.name}; };
+        const auto star = [&](size_t index) -> juce::Button& { return find(page, "Favorite " + name(index)); };
+        auto& list = find<juce::Component>(page, "Sounds");
+        const auto tile = [&](size_t index) -> juce::Button& { return buttonThatSays(list, name(index)); };
+        const auto fill = [&](size_t index) {
+            auto& button = tile(index);
+            const auto centre = star(index).getBounds().getCentre();
+            return button.createComponentSnapshot(button.getLocalBounds()).getPixelAt(centre.x, centre.y);
+        };
+        CHECK(fill(0) == look::colour::page);
+        press(tile(0));
+        REQUIRE(tile(0).getToggleState());
+        CHECK(fill(0) == look::colour::page);
+        press(star(0));
+        REQUIRE(tile(0).getToggleState());
+        CHECK(fill(0) == look::colour::ribbitRed);
+        press(star(2));
+        press(tile(1));
+        REQUIRE(tile(1).getToggleState());
+        CHECK(fill(0) == look::colour::ribbitRed);
+        CHECK(fill(2) == look::colour::ribbitRed);
+        CHECK(fill(1) == look::colour::page);
+        keepToLookAt(page, "picker-stars-" + juce::String(width) + "x" + juce::String(page.getHeight()));
+    }
+}
