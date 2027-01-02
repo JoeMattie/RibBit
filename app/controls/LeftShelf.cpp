@@ -243,7 +243,7 @@ void LeftShelf::refresh()
     refreshStopNote(showsNotes);
     stopNote.setEnabled(canEdit);
     const bool patternBox = targetsPatterns && canRotatePatterns && canRotatePatterns();
-    const bool canRotate = canEdit && (workspace.selectedCells().bounds().getWidth() > 1 || patternBox);
+    const bool canRotate = canEdit && (workspace.selection().steps > 1 || patternBox);
     rotate.setEnabled(canRotate);
     if (!canRotate)
         rotate.setOn(false);
