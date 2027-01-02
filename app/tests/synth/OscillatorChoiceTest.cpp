@@ -553,3 +553,16 @@ TEST_CASE("Solo stands between the switch and Copy from..., and a finger can hit
         CHECK(button->getHeight() == rig.solo().getHeight());
     }
 }
+
+
+TEST_CASE("the oscillator switch tells a screen reader whether the open oscillator is on")
+{
+    ChoiceRig rig;
+    rig.open(2);
+    const auto reader = static_cast<juce::Component&>(rig.onOff()).createAccessibilityHandler();
+    REQUIRE(reader != nullptr);
+    CHECK(reader->getCurrentState().isCheckable());
+    CHECK_FALSE(reader->getCurrentState().isChecked());
+    rig.switchIt();
+    CHECK(reader->getCurrentState().isChecked());
+}
