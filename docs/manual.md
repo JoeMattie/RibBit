@@ -10,7 +10,7 @@
 
 Desktop and the browser window share a version number. Look inside the RibBit logo at the top left to check your build.
 
-The rest of this manual covers [RibBit 0.1.85 for desktop](https://github.com/JoeMattie/RibBit/releases/tag/0.1.85). [Help](manual/controls.md#options) opens the newest manual on `main`, which may differ from your build. See [Version notes](manual/version-notes.md) for changes in each test build.
+The rest of this manual covers [RibBit 0.1.86 for desktop](https://github.com/JoeMattie/RibBit/releases/tag/0.1.86). [Help](manual/controls.md#options) opens the newest manual on `main`, which may differ from your build. See [Version notes](manual/version-notes.md) for changes in each test build.
 
 **Keep a separate copy before you save. Test 77 and earlier cannot open a song with any nonzero Offset.** Set every note’s **Offset** back to **0** to remove this requirement. See [Delay a note](manual/write-notes.md#delay-a-note).
 
@@ -27,7 +27,7 @@ Use the [context bar](manual/controls.md#editing-bar) between the grids to switc
 - [Copy and arrange patterns](manual/patterns.md) explains linked repeats, independent clones, and boxes.
 - Use [Play and loop a song](manual/playback.md) to start, stop, loop, jump to a pattern, change tempo and shuffle, play at **½ Speed** or backwards with **Reverse**, keep time with **Metro**, and choose a playhead style.
 - Use [Record notes while the song plays](manual/recording.md) to turn on **Follow** and **Write**, press **Play**, and play along from the screen, computer keys, or a MIDI keyboard, forwards or with **Reverse**. The cursor follows the music, held keys write chords on rows below each other, **Arp** writes them as one arp note, **Rec. wipes** deletes old notes on the rows you play, and the last note is kept at **Stop**.
-- Use [Automation](manual/automation.md) to turn a pattern over, add automation events with **New**, see and remove their values in the expanded detail panel, [record an EQ sweep](manual/automation.md#record-an-eq-sweep) with **Write** and **Follow**, place **Break** (**END**), and watch controls move during playback.
+- Use [Automation](manual/automation.md) to turn a pattern over, add automation events with **New**, [edit points in Graph](manual/automation.md#edit-automation-points), [record an EQ sweep](manual/automation.md#record-an-eq-sweep) with **Write** and **Follow**, place **Break** (**END**), and watch controls move during playback.
 - Use [Play notes with the keyboard](manual/keyboards.md) to play with the piano, **Pads**, **Keytar** rows, computer keys on the lower two rows, or MIDI keys, to play a MIDI keyboard on the **Keytar** rows, and to write chords.
 - Use [Choose and shape a sound](manual/sounds.md) to choose a sound from folders including **This song**, move your own sounds between your folders and rename or delete your own folders, play up to four oscillators and make a chord from one note, use the arpeggiator and arp notes, draw and keep your own waves, edit the synth controls, see the wave and envelope beside the wave choices, choose the colour of each instrument, and save, rename, or delete your own preset.
 - Use [Change the colours with skins](manual/skins.md) to choose one of five skins, make a skin of your own with eight colours, save it as a file, rename or delete it, share it with other people, and turn **Instrument colour in the notes** on or off.
@@ -54,5 +54,5 @@ Use the [context bar](manual/controls.md#editing-bar) between the grids to switc
 
 ## About this manual
 
-- [Version notes](manual/version-notes.md) cover 0.1.85 changes, known issues, compatibility, and picture sources.
+- [Version notes](manual/version-notes.md) cover 0.1.86 changes, known issues, compatibility, and picture sources.
 - [RibBit README](../README.md) has the short overview and download links.

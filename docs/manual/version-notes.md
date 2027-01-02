@@ -1,16 +1,16 @@
 ---
 type: reference
-title: Version notes and 0.1.85 changes
+title: Version notes and 0.1.86 changes
 tags: [releases, compatibility]
 ---
 
-# Version notes and 0.1.85 changes
+# Version notes and 0.1.86 changes
 
-The desktop sections cover [RibBit 0.1.85](https://github.com/JoeMattie/RibBit/releases/tag/0.1.85). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
+The desktop sections cover [RibBit 0.1.86](https://github.com/JoeMattie/RibBit/releases/tag/0.1.86). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
 
 ## Browser window
 
-The [browser window](https://joemattie.github.io/RibBit/) and desktop app both show **0.1.85** inside the top-left logo. The [browser window build](https://github.com/JoeMattie/RibBit/actions/runs/53239946815) used the same [commit as the desktop release](https://github.com/JoeMattie/RibBit/commit/21aa2a8c51b69c30896ba4fb8e8f11adbe645b6d). The local MCP server is desktop only.
+The [browser window](https://joemattie.github.io/RibBit/) and desktop app both show **0.1.86**. The [Pages run](https://github.com/JoeMattie/RibBit/actions/runs/53249817463) published [3d80916](https://github.com/JoeMattie/RibBit/commit/3d80916e47b0e1a3817f2ba23a5ff295c2c7ec30). The [desktop revision](https://github.com/JoeMattie/RibBit/commit/8c8cd6f90424580e9fb1b533c3ab94325ad39394) adds a compiler fix for the graph. Both the browser window and Classic passed checks in Chrome. The local MCP server is desktop only.
 
 - Local recovery restores songs X and Y. **Song** opens and downloads native `.rib` files and exports WAV audio or MIDI notes. See [Browser songs and MIDI input](browser-songs.md).
 - **Connect MIDI keyboard** below the sequencer enables input with Web MIDI support, HTTPS, and permission.
@@ -20,6 +20,21 @@ The [browser window](https://joemattie.github.io/RibBit/) and desktop app both s
 ## First browser beta
 
 The first beta remains available as [Classic](https://joemattie.github.io/RibBit/classic/). Use **Load** for the project saved in your browser profile or **Open** for a [downloaded `.ribweb` file](browser-projects.md).
+
+## Changes in 0.1.86
+
+- [**Graph** in the Automation Grid](automation.md#edit-automation-points) shows a colored line for each automated control above the grid. It stays open when you switch grids.
+- Drag a point vertically to change its value or sideways to snap it to a step. Double-click to add a point for the highlighted control. You can edit during playback.
+- The smaller version number lines up with the bottom of the RibBit logo.
+
+### Desktop downloads for 0.1.86
+
+The [Windows build](https://github.com/JoeMattie/RibBit/actions/runs/53250035685) passed. On Mac, 177 tests passed with one expected skip. Apple notarized the signed app. Both downloads from the [release run](https://github.com/JoeMattie/RibBit/actions/runs/53253386256) matched these SHA-256 hashes.
+
+| Download | SHA-256 |
+|---|---|
+| `RibBit-0.1.86-Windows.zip` | `a630b2e7380182384910515d7280e8dcdaad899fb4167caaaae2ecd714780556` |
+| `RibBit-0.1.86-Mac.zip` | `4edcf552da51954f7988adf096dbf3a2de3e3673e2ead3e3952559d4b82c4c49` |
 
 ## Changes in 0.1.85
 
@@ -399,7 +414,7 @@ These changes affect test 70 and earlier builds and are kept here for readers us
 
 ## Picture sources
 
-The verified 0.1.85 Mac app drew `new-song.png` offscreen with `--picture`. A locally re-signed copy drew the main window, Pattern Grid, Automation, Mixer, Options, Rotate, Paste, Instrument Edit, factory sounds, and MCP settings. The hidden window used an isolated home, muted playback, and either a new song or the invented song Pond at midnight. The desktop MCP server and accessibility actions set up the views.
+The verified 0.1.86 Mac app drew `new-song.png` offscreen with `--picture`. A locally re-signed copy drew the main window, Pattern Grid, Automation Grid, automation graph, Mixer, Options, Rotate, Paste, Instrument Edit, factory sounds, and MCP settings. The hidden window used an isolated home, muted playback, and either a new song or the invented song Pond at midnight. The desktop MCP server and accessibility actions set up the views.
 
 The Hotkey Hover Guide shows the 0.1.83 layout, which 0.1.84 also used. The song window picture comes from test 82 (`a7c87bc`). These pictures predate the move of **WRITE** to the top row.
 

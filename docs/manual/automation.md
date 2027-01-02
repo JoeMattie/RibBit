@@ -31,6 +31,18 @@ An automation note makes no sound and changes nothing until the song reaches its
 
 ![The automation side with track 13 step 1 selected, showing purple glide lines over faint notes and the expanded detail panel with cutoff and resonance and individual remove buttons.](../images/automation-selected.png)
 
+## Edit automation points
+
+1. In the **Automation Grid**, click a purple note that contains a control change.
+2. Click **Graph** between the grids. A colored line above the grid shows each automated control in the pattern.
+3. Click a control name above the lines to highlight it.
+4. Double-click in the graph to add a point for the highlighted control.
+5. Drag a point up or down to change its value. Drag it sideways to snap it to another step.
+
+You can edit points during playback. The graph stays open when you switch back to the **Note Grid**. Click **×** at the top right of the graph to close it.
+
+![The graph above the Automation Grid shows four controls. Instrument 7, Cutoff is highlighted in cyan, with points at steps 1, 9, and 25.](../images/automation-graph.png)
+
 ## Record a control change
 
 Piano and Automation share the **WRITE** button beside **Follow** in the top row. You can reach it with the **FX Shelf** open. Changing the selection, switching grids, or stopping playback keeps **WRITE** as you set it. Opening, reopening, or recovering a song turns **WRITE** off; after opening a saved song, choosing **New** leaves **WRITE** off.

@@ -117,6 +117,8 @@ With **Rotate** on, use 4 and 5, the left and right pad buttons, the mouse wheel
 
 | Gesture | Result |
 | --- | --- |
+| Drag a point in the [automation graph](automation.md#edit-automation-points) | Drag vertically to change the value or horizontally to snap to a step. |
+| Double-click in the automation graph | Add a point for the highlighted control. |
 | Tap **Tempo**, **Shuffle**, or a selected note’s **Velocity** or **Offset** | Leave the slider open. |
 | Drag one of those values up or down | Raise or lower the value on a temporary vertical slider. [Close Tempo first on touchscreens](playback.md#change-tempo-and-shuffle). |
 | Drag sideways | Show a temporary horizontal slider. |
