@@ -133,8 +133,6 @@ void ListSide::paint(juce::Graphics& g)
     questionIn(questionArea.toFloat(), words).draw(g, questionArea.toFloat());
 }
 
-// While no panel is open, the button Edit in the row of the instrument reaches up to where the line above Edit is here.
-// So a click on that line is one on Edit.
 void ListSide::mouseUp(const juce::MouseEvent& event)
 {
     const auto line = heading.getBounds();
@@ -143,8 +141,6 @@ void ListSide::mouseUp(const juce::MouseEvent& event)
         onDone();
 }
 
-// The buttons are in line with the rows of the lists beside them. Edit is where the button of that name is while no
-// panel is open.
 void ListSide::resized()
 {
     auto area = getLocalBounds();
@@ -158,14 +154,17 @@ void ListSide::resized()
         right.setBounds(row.withTrimmedLeft(ButtonShelf::gapBetweenButtons));
     };
     const auto first = takeRow(), second = takeRow(), third = takeRow();
-    if (confirm && confirm->isVisible() && rename.isVisible()) {
-        pairIn(first, done, newFolder);
-        confirm->setBounds(second);
+    if (confirm && confirm->isVisible()) {
+        confirm->setBounds(first);
+        if (rename.isVisible())
+            pairIn(second, done, newFolder);
+        else {
+            done.setBounds(second);
+            newFolder.setBounds(third);
+        }
     } else {
         done.setBounds(first);
         newFolder.setBounds(second);
-        if (confirm)
-            confirm->setBounds(third);
     }
     questionArea = second.withTop(first.getBottom() + 1).withBottom(third.getY() - 1);
     pairIn(third, rename, remove);
