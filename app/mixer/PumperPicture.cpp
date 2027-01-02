@@ -381,7 +381,7 @@ void PumperPicture::mouseDoubleClick(const juce::MouseEvent& event)
 
     const double share =
         std::clamp((static_cast<double>(event.position.x) - plot.getX()) / std::max(1.0f, plot.getWidth()), 0.0, 1.0);
-    const double curveOpen = opennessForDisplay(share);
+    const double curveOpen = evaluatePumperCurve(displayedPoints(), share);
     if (std::abs(event.position.y - screenY(curveOpen)) > pumperCurveUi::lineHitDistance)
         return;
 
@@ -559,28 +559,27 @@ void PumperPicture::paintCurve(juce::Graphics& g) const
     const juce::Graphics::ScopedSaveState clip{g};
     g.reduceClipRegion(plot.toNearestInt());
 
+    const auto pts = displayedPoints().active();
     juce::Path line;
+    line.startNewSubPath(pointPosition(pts.front()));
+    for (std::size_t i = 1; i < pts.size(); ++i)
+        line.lineTo(pointPosition(pts[i]));
+
+    // The filled envelope includes Attack. The editable line follows the points used on the first edit.
     const bool isCustom = draggedIndex.has_value() || pumper.customCurve.has_value();
+    juce::Path area;
     if (isCustom) {
-        const auto pts = displayedPoints().active();
-        if (pts.empty())
-            return;
-        line.startNewSubPath(pointPosition(pts.front()));
-        for (std::size_t i = 1; i < pts.size(); ++i)
-            line.lineTo(pointPosition(pts[i]));
+        area = line;
     } else {
         const int steps = std::max(48, juce::roundToInt(plot.getWidth() / 2.0f));
-        for (int s = 0; s <= steps; ++s) {
+        area.startNewSubPath(screenX(0), screenY(opennessForDisplay(0)));
+        for (int s = 1; s <= steps; ++s) {
             const double share = static_cast<double>(s) / steps;
-            const juce::Point<float> p{screenX(share), screenY(opennessForDisplay(share))};
-            if (s == 0)
-                line.startNewSubPath(p);
-            else
-                line.lineTo(p);
+            area.lineTo(screenX(share), screenY(opennessForDisplay(share)));
         }
+        g.setColour(pumperCurveUi::cyan.withAlpha(pumper.isOn ? 0.38f : 0.20f));
+        g.strokePath(area, juce::PathStrokeType{1.5f});
     }
-
-    juce::Path area = line;
     area.lineTo(plot.getRight(), plot.getBottom());
     area.lineTo(plot.getX(), plot.getBottom());
     area.closeSubPath();
