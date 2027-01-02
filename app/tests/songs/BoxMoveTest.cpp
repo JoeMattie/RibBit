@@ -268,6 +268,7 @@ TEST_CASE("disjoint Pattern drag by the first cluster keeps the gap and the seco
     rig.letGo();
     rig.press(Keys::leftButtonModifier | Keys::commandModifier, rig.middleOf(OrderSlot{2, 2}));
     rig.letGo();
+    CHECK(rig.tooltip("Copy group").contains("selected patterns"));
     rig.press(Keys::leftButtonModifier, rig.middleOf(OrderSlot{0, 1}));
     rig.mouse.dragTo(rig.middleOf(OrderSlot{1, 1}));
     CHECK(rig.order() == asBefore);
