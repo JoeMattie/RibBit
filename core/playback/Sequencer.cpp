@@ -11,6 +11,12 @@ namespace iconsequence {
 
 namespace {
 
+double delayedFrame(const MusicClock::Count& count, std::int64_t ticks, NoteOffset offset)
+{
+    const double units = static_cast<double>(ticks * count.unitsPerTick) * offset.fraction();
+    return (units - static_cast<double>(count.units)) / static_cast<double>(count.unitsPerFrame);
+}
+
 void releaseAllTracks(int frame, std::vector<NoteEvent>& events)
 {
     for (int track = 0; track < trackCount; ++track)
@@ -409,26 +415,41 @@ std::optional<Sequencer::StepAfter> Sequencer::stepAfter(const Song& song) const
 
 std::span<const StepAhead> Sequencer::stepsAhead(const Song& song, int framesAgo, std::span<StepAhead> room) const
 {
-    const auto next = playState == PlayState::playing ? stepAfter(song) : std::nullopt;
-    if (!next)
+    if (playState != PlayState::playing)
+        return {};
+    const auto next = stepAfter(song);
+    if (!next && delayed.none())
         return {};
     const int stepsInColumn = playedStepCount(playingSlots);
-    std::optional<PlayPosition> position = next->position;
-    bool isInColumn = next->isInSameColumn;
-    std::int64_t tick = columnStartTick + stepStartTick(lineOfExit(current.step, heading), song.shuffle);
+    std::optional<PlayPosition> position = delayed.any() ? current : next->position;
+    bool isInColumn = delayed.any() || next->isInSameColumn;
+    std::int64_t tick = columnStartTick + (delayed.any() ? tickOfEntry(current.step, song.shuffle, heading)
+                                                        : stepStartTick(lineOfExit(current.step, heading), song.shuffle));
     std::size_t count = 0;
     for (; position && count < room.size(); ++count) {
         const int step = position->step;
         StepAhead& ahead = room[count];
+        ahead.current = count == 0 && delayed.any();
         ahead.framesUntil = framesAgo + clock.framesUntil(tick, song.tempo);
+        const auto ticks = stepStartTick(lineOfExit(step, heading), song.shuffle) - tickOfEntry(step, song.shuffle, heading);
+        const auto fromEntry = clock.countFrom(tick, 0, song.tempo);
         for (int track = 0; track < trackCount; ++track) {
             const Slot& slot = isInColumn
                 ? playingSlots.at({track, step})
                 : slotAt(song, song.order[static_cast<std::size_t>(position->place.value())], {track, step});
-            ahead.notes.set(static_cast<std::size_t>(track), std::holds_alternative<Note>(slot));
+            const auto index = static_cast<std::size_t>(track);
+            const auto* note = std::get_if<Note>(&slot);
+            ahead.notes.set(index, note && (!ahead.current || delayed.test(index)));
+            ahead.offsets[index] = 0;
+            if (note && note->offset.parts() != 0)
+                ahead.offsets[index] = static_cast<int>(
+                    std::llround(delayedFrame(fromEntry, ticks, note->offset)) + framesAgo - ahead.framesUntil);
         }
-        tick += stepStartTick(lineOfExit(step, heading), song.shuffle) - tickOfEntry(step, song.shuffle, heading);
-        if (!isInColumn) {
+        tick += ticks;
+        if (ahead.current) {
+            position = next ? std::optional(next->position) : std::nullopt;
+            isInColumn = next && next->isInSameColumn;
+        } else if (!isInColumn) {
             position = iconsequence::nextStep(song, *position, options, heading);
         } else if (const auto after = nextStepInColumn(step, stepsInColumn, heading)) {
             position->step = *after;
@@ -555,8 +576,7 @@ void Sequencer::playDelayed(const Song& song, int frames, std::vector<NoteEvent>
             delayed.reset(index);
             continue;
         }
-        const double units = static_cast<double>((exit - entry) * count.unitsPerTick) * note->offset.fraction();
-        const double exact = (units - static_cast<double>(count.units)) / static_cast<double>(count.unitsPerFrame);
+        const double exact = delayedFrame(count, exit - entry, note->offset);
         const auto frame = std::max(0LL, std::llround(exact));
         if (frame >= frames)
             continue;

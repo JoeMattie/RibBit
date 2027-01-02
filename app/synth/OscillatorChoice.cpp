@@ -50,7 +50,11 @@ public:
     {
         const auto isOpen = getToggleState();
         const auto fill = isOpen ? look::colour::active : (shown->isOn ? look::colour::control : look::colour::panel);
-        getLookAndFeel().drawButtonBackground(g, *this, fill, isHovered, isPressed);
+        if (shown->isInNote && hasKeyboardFocus(false))
+            look::drawButtonBody(g, *this, getLocalBounds().reduced(synthpage::focusInsetInNote), fill,
+                                 look::colour::outline, isHovered, isPressed);
+        else
+            getLookAndFeel().drawButtonBackground(g, *this, fill, isHovered, isPressed);
         if (shown->isInNote)
             look::drawInNote(g, getLocalBounds());
         const auto ink = isOpen ? look::colour::textOnActive : (shown->isOn ? look::colour::text : look::colour::textQuiet);
@@ -129,6 +133,7 @@ OscillatorChoice::OscillatorChoice(OpenInstrument& openInstrument)
         onLeave();
         const auto oscillator = instrument.oscillator();
         instrument.switchOscillator(oscillator, !instrument.isOscillatorOn(oscillator));
+        onOff->refresh(instrument); // An accessibility toggle changes the lamp before Write can refuse it.
     };
     solo.setToggleable(true); // For screen readers.
     solo.setTooltip("You hear only the open oscillator of this instrument, for as long as its controls are in view. "

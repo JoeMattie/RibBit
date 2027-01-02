@@ -578,3 +578,24 @@ TEST_CASE("the oscillator switch tells a screen reader whether the open oscillat
     rig.switchIt();
     CHECK(reader->getCurrentState().isChecked());
 }
+
+TEST_CASE("Write refuses an accessibility toggle without changing the oscillator lamp or checked state")
+{
+    ArmedChoiceRig rig;
+    auto& button = rig.onOff();
+    const auto reader = static_cast<juce::Component&>(button).createAccessibilityHandler();
+    REQUIRE(reader != nullptr);
+    REQUIRE(rig.instrument.isOscillatorOn(1));
+    const auto before = rig.app.editor.song();
+    const auto lamp = [&] {
+        const auto image = button.createComponentSnapshot(button.getLocalBounds());
+        return image.getPixelAt(image.getWidth() / 2, juce::roundToInt(image.getHeight() * 0.68));
+    };
+    const auto lit = lamp();
+    REQUIRE(reader->getActions().invoke(juce::AccessibilityActionType::toggle));
+    CHECK(rig.app.editor.song() == before);
+    CHECK(rig.instrument.isOscillatorOn(1));
+    CHECK(button.getToggleState());
+    CHECK(reader->getCurrentState().isChecked());
+    CHECK(lamp() == lit);
+}

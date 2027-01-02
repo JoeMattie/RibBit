@@ -135,10 +135,10 @@ void SwitchedStrip::resized()
     if (!slider->isVisible())
         return;
     const auto flank = flankInStrip();
-    const float hScale = flank.hScale();
     const int splitX = sideColumnWidth();
     const int muteTop = number.getBottom();
-    const int soloTop = juce::roundToInt(flank.plateTop + RaisedDeck::muteV1Rel * hScale);
+    const auto glass = flank.bandBounds(RaisedDeck::muteV0Rel, RaisedDeck::muteV1Rel);
+    const int soloTop = glass.getSmallestIntegerContainer().getBottom();
 
     mute.setBounds(0, muteTop, splitX, std::max(look::size::touchTarget, soloTop - muteTop));
     solo.setBounds(0, soloTop, splitX, std::max(look::size::touchTarget, getHeight() - soloTop));

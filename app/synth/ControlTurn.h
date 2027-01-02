@@ -42,6 +42,12 @@ private:
         double raw = 0;
     };
 
+    struct RefusedWave {
+        OpenInstrument::ControlAt control;
+        double selected;
+        double position;
+    };
+
     struct Running {
         std::shared_ptr<const OpenInstrument::Turn> turn;
         HeardControls::Token hand;
@@ -74,6 +80,7 @@ private:
     const ControlInfo& info;
     std::optional<Running> running;
     std::optional<int> heldKey;
+    std::optional<RefusedWave> refusedWave;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlTurn)
 };

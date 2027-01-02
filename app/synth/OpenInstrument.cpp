@@ -909,6 +909,9 @@ OpenInstrument::Setting OpenInstrument::settingAt(const ControlInfo& info, doubl
     const auto choices = drawnChoices();
     if (const auto drawn = juce::roundToInt(place) - firstDrawn; drawn >= 0 && !choices.empty()) {
         const auto& chosen = choices[std::min(static_cast<size_t>(drawn), choices.size() - 1)];
+        const auto* current = before.drawnWave ? std::get_if<DrawnWave>(&*before.drawnWave) : nullptr;
+        if (current && chosen.isSameAs(*current))
+            return {std::string{drawnWaveform}, before.drawnWave};
         return {std::string{drawnWaveform}, DrawnWave{chosen.name, *chosen.points}};
     }
     return {toStore(info, place), before.drawnWave};

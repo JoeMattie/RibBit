@@ -1,4 +1,5 @@
 #include "ControlTile.h"
+#include "ControlLayout.h"
 #include "InstrumentKnobs.h"
 #include "ToText.h"
 #include "ValueText.h"
@@ -387,10 +388,10 @@ void ControlTile::stopTyping(bool keepValue)
     if (closing == nullptr)
         return;
     const auto hadFocus = closing->hasKeyboardFocus(true);
-    // What is shown is rounded, so text that nobody changed must not change the value. The same text typed again counts
-    // only when the song has another number than the one that is heard.
+    // Rounded text left untouched must not change the value. Retyping can set other selected arp notes.
     const auto text = closing->getText();
-    const auto isAnother = text != instrument.text(info) || (hasTyped && instrument.isOnlyHeard(info));
+    const auto retyped = hasTyped && (instrument.isOnlyHeard(info) || instrument.showsArpNote(info));
+    const auto isAnother = text != instrument.text(info) || retyped;
     if (keepValue && instrument.isStillOn(sound) && !isGone() && isAnother)
         instrument.setText(info, text);
     closing->removeListener(this);
@@ -457,11 +458,13 @@ void ControlTile::paint(juce::Graphics& g)
     const auto isHovered = isEnabled() && (isMouseOver(true) || drag);
     g.setColour(look::colour::control.interpolatedWith(look::colour::text, isHovered ? 0.1f : 0.0f));
     g.fillRoundedRectangle(shape, look::size::corner);
-    if (shown && shown->isInNote)
+    const bool inNote = shown && shown->isInNote;
+    if (inNote)
         look::drawInNote(g, getLocalBounds());
     if (hasFocus) {
         g.setColour(look::colour::focus);
-        g.drawRoundedRectangle(shape, look::size::corner, thickness);
+        const float inset = inNote ? synthpage::focusInsetInNote : 0;
+        g.drawRoundedRectangle(shape.reduced(inset), look::size::corner - inset, thickness);
     }
 
     auto area = getLocalBounds().reduced(tileMargin - 2, tileMargin);

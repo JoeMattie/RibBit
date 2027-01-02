@@ -1459,12 +1459,12 @@ void Workspace::settleArp(const WaitingKeys::Answer& answer)
         joinArp(answer.next);
     }
     arpKeys.goOnFrom(heardNow);
+    tellHeldArp(); // A new melody note needs the chord that just ended.
     const ArpKeys& now = waitingArpKeys.isEmpty() ? arpKeys : waitingArpKeys;
     if (now.isHeld())
         held.soundTogether(now.presses(), arpTrack, soundingArp(now), false, visit);
     if (visit)
         goOnWiping();
-    tellHeldArp();
 }
 
 void Workspace::joinArp(const WaitingKeys::Keys& keys)
@@ -2341,8 +2341,20 @@ std::optional<Note> Workspace::chosenArpNote() const
 
 void Workspace::setArpPitch(std::size_t which, std::optional<int> semitones, HeldSlider slider)
 {
-    if (chosenArpNote())
-        change(iconsequence::setArpPitch(shownPlace(), slotsOfNoteSliders(), which, semitones), slider);
+    if (!chosenArpNote())
+        return;
+    const auto rect = slotsOfNoteSliders();
+    // A take owns the undo group, so Escape needs the individual chords from before the drag.
+    if (take && slider && isHeld(slider) && arpBeforeDrag.empty()) {
+        for (int track = rect.track; track < rect.track + rect.tracks; ++track)
+            for (int step = rect.step; step < rect.step + rect.steps; ++step) {
+                const SlotPosition at{track, step};
+                const auto* note = std::get_if<Note>(&shownSlot(at));
+                if (rect.contains(at) && note && note->arp)
+                    arpBeforeDrag.push_back({at, *note});
+            }
+    }
+    change(iconsequence::setArpPitch(shownPlace(), rect, which, semitones), slider);
 }
 
 std::optional<bool> Workspace::glideAtCursor() const
@@ -3030,6 +3042,7 @@ void Workspace::hold(HeldSlider slider)
     sweepStarts.clear();
     if (heldSlider)
         engine.endWrite();
+    arpBeforeDrag.clear();
     heldSlider = slider;
 }
 
@@ -3048,6 +3061,22 @@ void Workspace::undoWhatSliderDid(HeldSlider slider)
 
 void Workspace::takeBackSlider(HeldSlider slider)
 {
+    if (take && isHeld(slider) && !arpBeforeDrag.empty()) {
+        // Do not overwrite a note recorded in the meantime.
+        std::erase_if(arpBeforeDrag, [&](const NewSlot& before) {
+            const auto* now = std::get_if<Note>(&shownSlot(before.position));
+            if (!now || !now->arp)
+                return true;
+            auto expected = std::get<Note>(before.slot);
+            expected.arp = now->arp;
+            return expected != *now;
+        });
+        auto restored = std::move(arpBeforeDrag);
+        letGoOfSlider(slider);
+        if (!restored.empty())
+            edit(setSlots(shownPlace(), std::move(restored)));
+        return;
+    }
     undoWhatSliderDid(slider);
     followSong();
 }

@@ -100,6 +100,19 @@ TEST_CASE("choosing a built-in wave leaves the drawing in the sound")
     CHECK(*rig.drawnWave() == tent);
 }
 
+TEST_CASE("Write accepts the same drawing under a capitalized name")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere(tent);
+    rig.put("drawn_wave", DrawnWave{"tent", tent.points});
+    rig.put("waveform", "drawn");
+    REQUIRE(rig.drawnInList() == "Tent");
+    rig.armNote();
+    rig.choose("Saw");
+    rig.choose("Tent");
+    CHECK(rig.inArmedNote() == ControlChanges{{"instrument.1.waveform", "drawn"}});
+}
+
 TEST_CASE("a different wave of the same name is labelled as the sound's copy")
 {
     OwnWavesRig rig;
@@ -501,4 +514,19 @@ TEST_CASE("a deleted wave remains available in the other sound after choosing Sa
     rig.choose("Saw");
     REQUIRE(rig.drawnWave() != nullptr);
     CHECK(*rig.drawnWave() == tent);
+}
+
+TEST_CASE("separate arrow presses can pass a refused wave while Write is on")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere(steps);
+    rig.keepElsewhere(tent);
+    rig.choose("Tent");
+    rig.armNote();
+    auto& waves = *rig.choices("waveform");
+    REQUIRE(waves.keyPressed(juce::KeyPress{juce::KeyPress::leftKey}));
+    REQUIRE(rig.inArmedNote().empty());
+    test::letTimeGoBy(400);
+    REQUIRE(waves.keyPressed(juce::KeyPress{juce::KeyPress::leftKey}));
+    CHECK(rig.inArmedNote() == ControlChanges{{"instrument.1.waveform", "clap"}});
 }

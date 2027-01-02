@@ -47,6 +47,7 @@ public:
     void addPlayingColumn(ToolButton& setNotes, ToolButton& pads, ToolButton& computer, ToolButton& keytar,
                           ToolButton& metronome);
     void setPatternTarget(bool patterns);
+    void setNewAutomationButton(ToolButton& button) { hotkeys->newAutomation = &button; }
     std::function<void()> selectPatterns;
     std::function<void(int)> stepPattern;
     std::function<void(int)> changePatternNumber;

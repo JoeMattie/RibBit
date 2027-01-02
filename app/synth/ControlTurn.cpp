@@ -98,6 +98,11 @@ void ControlTurn::moveTo(double position, bool isDrag)
     }
     const auto isAsBefore = isAtStart && !running->isOnlyHeard;
     const auto setting = isAsBefore ? running->setting : instrument.settingAt(info, value, running->setting);
+    if (info.control == Control::waveform && instrument.isNoteArmed()) {
+        refusedWave.reset();
+        if (setting.drawnWave != running->setting.drawnWave)
+            refusedWave = RefusedWave{*instrument.controlHere(info), instrument.placeNow(info), position};
+    }
     instrument.put(info, setting, running->turn.get());
 }
 
@@ -126,6 +131,10 @@ bool ControlTurn::start(bool isDrag)
                       .start = position,
                       .last = isList() ? (instrument.choicesNow(info) - 1) * stepDistance() : 1,
                       .position = position};
+    // A pause ends the undo group. The next arrow can still move past a drawing that Write refused.
+    if (refusedWave && !isDrag && refusedWave->selected == value && instrument.controlHere(info) == refusedWave->control)
+        running->position = refusedWave->position;
+    refusedWave.reset();
     if (const auto step = stepDistance(); step > 0 && !isList() && valueAt(info, position) != value) {
         running->toStepBelow = position - std::floor(position / step) * step;
         running->toStepAbove = step - running->toStepBelow;

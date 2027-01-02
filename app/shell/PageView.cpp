@@ -276,6 +276,11 @@ public:
                 gridView.setViewPosition(0, *graphScroll);
         };
         grid.isRotateOn = [this] { return shelf.selectionButtons().rotate.getToggleState(); };
+        grid.openAutomationGraph = [this] {
+            auto& mixerButton = controls.mixerButton();
+            if (!mixerButton.graph.getToggleState())
+                mixerButton.toggleGraph(grid);
+        };
         grid.deleteIfEditingPatterns = [this] {
             if (!editingPatterns)
                 return false;
@@ -298,6 +303,7 @@ public:
         const auto playback = synth.playbackButtons();
         const auto notes = shelf.editButtons();
         const auto surfaces = keyboard.surfaceButtons();
+        shelf.setNewAutomationButton(controls.newAutomationButton());
         shelf.addPlayingColumn(controls.setNotesButton(), surfaces.pads, surfaces.computer, surfaces.keytar,
                                playback.metronome);
         place(shelf, bounds.shelf);
@@ -902,17 +908,17 @@ private:
             return false;
         auto* focused = getCurrentlyFocusedComponent();
         juce::KeyboardFocusTraverser order;
-        if (!backwards && focused == &songs.groupButton()) {
+        auto* group = &songs.groupButton();
+        if (backwards ? order.getPreviousComponent(focused) == group : focused == group) {
             targetPatterns(true);
-            return tabInto(edits, false);
+            return tabInto(edits, backwards);
         }
         if (editingPatterns && edits.hasKeyboardFocus(true)) {
             const auto buttons = order.getAllComponents(&edits);
             if (focused == (backwards ? buttons.front() : buttons.back())) {
-                auto* last = &songs.groupButton();
-                last->grabKeyboardFocus();
+                group->grabKeyboardFocus();
                 if (!backwards)
-                    last->moveKeyboardFocusToSibling(true);
+                    group->moveKeyboardFocusToSibling(true);
                 targetPatterns(false);
                 return true;
             }

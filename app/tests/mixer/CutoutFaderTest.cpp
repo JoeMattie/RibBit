@@ -154,6 +154,19 @@ TEST_CASE("raised chassis plates align flush to group/strip borders and Master a
     CHECK(gutterPx.getBrightness() < 0.22f);
 }
 
+TEST_CASE("the Master heading stays above its plate under a large effect")
+{
+    MixerRig rig;
+    auto& board = static_cast<mixer::MixerBoard&>(rig.board());
+    juce::Component picture;
+    board.showPicture(picture, 3);
+    auto& master = board.masterStrip();
+    CHECK(master.labelRow().getBottom() + master.getY() <= master.plateVerticalInParent().getStart());
+    const auto& back = test::find<juce::Button>(board, "Back to all effects");
+    CHECK(back.getBottom() <= master.labelRow().getY() + master.getY());
+    board.showAllSends();
+}
+
 TEST_CASE("wide upright backlit-glass faders glow with saturated lime-to-red gradient and outer rim spill")
 {
     AppLook look;
@@ -276,6 +289,18 @@ TEST_CASE("Mixer dims sends and faders through nested mutes and multiple solos")
     const auto ungrouped = picture();
     check(ungrouped, rig.fader("Track 1"), false);
     check(ungrouped, rig.fader("Track 2"), true);
+}
+
+TEST_CASE("the Mute button contains the bottom edge of its glass")
+{
+    MixerRig rig;
+    auto& board = static_cast<mixer::MixerBoard&>(rig.board());
+    const auto plate = board.strips()[0]->plateVerticalInParent();
+    const mixer::RaisedDeck::FlankGeometry flank{.plateTop = plate.getStart(), .plateH = plate.getLength()};
+    const auto bottom = flank.bandBounds(mixer::RaisedDeck::muteV0Rel, mixer::RaisedDeck::muteV1Rel).getBottom();
+    const auto& mute = rig.button(1, "mute");
+    CHECK(mute.getBottom() + board.strips()[0]->getY() >= bottom);
+    CHECK(mute.getBottom() == rig.button(1, "solo").getY());
 }
 
 TEST_CASE("angled frosted-glass M and S buttons show cyan-on-black off and indigo-with-black on, also in Daylight")

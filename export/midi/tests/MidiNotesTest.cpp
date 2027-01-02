@@ -408,3 +408,10 @@ TEST_CASE("with Track Lock, a note is in the file with the instrument that it pl
         == std::vector<std::string>{
             "T1 01 Sound, channel 1: 60 v100 0-200", "T9 09 Sound, channel 2: 60 v100 0-200"});
 }
+
+TEST_CASE("MIDI starts the glide note anew when automation shortens the first note")
+{
+    Song song = songWith("60(1) . ~64(2) .");
+    song.patterns[0].automation[{0, 0}].changes = {{"instrument.1.length_ms", 50.0}};
+    CHECK(notesOf(song) == "1: 60 0-400; 2: 64 400-800");
+}

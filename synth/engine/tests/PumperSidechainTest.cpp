@@ -190,3 +190,20 @@ TEST_CASE("backwards, each note starts its duck when it is heard")
     };
     CHECK(beginningsIn(song, backwards) == std::vector{2 * step});
 }
+
+TEST_CASE("a delayed sidechain note ducks once at its shifted sample on a shuffled step")
+{
+    for (const int shift : {0, -10, -50, 10}) {
+        CAPTURE(shift);
+        Pumper pumper = listening;
+        pumper.shift = PumperShift{shift};
+        Song song = notesThrough(pumper);
+        song.shuffle = Shuffle{50};
+        slotIn(song, 0, {kick, 3}) = Note{.offset = NoteOffset{12}};
+        song.tracks[kick].mute = true;
+        const int onset = 3 * step + step / 4 + 3 * step / 8;
+        const int duck = onset + 2 * step * shift / 100;
+        CHECK(beginningsIn(song, playsFor(7 * step)) == std::vector{duck});
+        CHECK(std::ranges::equal(soundOf(song, 7 * step, 64), soundOf(song, 7 * step, 777)));
+    }
+}

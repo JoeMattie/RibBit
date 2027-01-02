@@ -187,6 +187,13 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
     const auto done = *std::exchange(press, std::nullopt);
     switch (done.kind) {
     case PressKind::secondPress:
+        if (!done.firstDirection && places.slotAt(event.position) == done.from &&
+            std::holds_alternative<AutomationNote>(workspace.shownContents(done.from))) {
+            workspace.tapSlot(done.from);
+            if (openAutomationGraph)
+                openAutomationGraph();
+            break;
+        }
         if (done.noteToClear && !done.firstDirection && places.slotAt(event.position) == done.from) {
             if (workspace.shownSlot(done.from) == Slot{*done.noteToClear})
                 workspace.change(clearing(SlotRect::single(done.from)));
