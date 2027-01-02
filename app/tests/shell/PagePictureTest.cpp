@@ -794,15 +794,16 @@ void checkPlayingReturn(int width, const juce::String& surface, bool computer, b
     CHECK_FALSE(find(page, "Instrument Edit").getToggleState());
     CHECK(find(page, surface).getToggleState());
     CHECK(find(page, "Computer keys").getToggleState() == computer);
-    CHECK(workspace.instrumentForEditing() == (pads ? InstrumentNumber{2} : instrument));
-    CHECK(workspace.instrument() == instrument);
+    const auto expected = escape || pads || locked ? instrument : InstrumentNumber{2};
+    CHECK(workspace.instrumentForEditing() == (pads ? InstrumentNumber{2} : expected));
+    CHECK(workspace.instrument() == expected);
     CHECK(workspace.cursor() == cursor);
     CHECK(workspace.selection() == selection);
     keepToLookAt(page, name);
 }
 } // namespace
 
-TEST_CASE("Piano and Escape restore the playing surface and target after Instrument Edit")
+TEST_CASE("Piano keeps the choice and Escape restores the target after Instrument Edit")
 {
     for (const int width : {960, 1280})
         for (const auto* surface : {"Piano", "Keytar", "Pads"})
