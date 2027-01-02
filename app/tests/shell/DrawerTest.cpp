@@ -169,9 +169,10 @@ TEST_CASE("the Options drawer stays inside the right edge when Velocity and Offs
     const auto button = rig.onPage(rig.options());
     REQUIRE(button.getCentreX() != before.getCentreX());
     const auto drawer = rig.onPage(*partOf<OptionsArea>(rig.page));
-    CHECK(drawer.getRight() <= rig.page.getWidth() - look::size::gap);
+    const int rightLimit = rig.page.getWidth() - look::size::gap;
+    CHECK(button.getCentreX() + drawer.getWidth() / 2 > rightLimit);
+    CHECK(drawer.getRight() == rightLimit);
     CHECK(drawer.getX() >= look::size::gap);
-    CHECK(std::abs(drawer.getCentreX() - button.getCentreX()) <= 1);
     CHECK_FALSE(drawer.intersects(rig.onPage(find(rig.page, "Write notes"))));
     CHECK(drawer.getX() < button.getX());
     CHECK(drawer.getRight() > button.getRight());

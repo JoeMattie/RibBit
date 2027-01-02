@@ -96,7 +96,7 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
         CHECK(row.getBottom() < grid.getY());
         CHECK(grid.getBottom() < button("Piano").getY());
         for (const char* name : {"Cut", "Clone notes", "Copy", "Paste", "Select all", "Rotate", "Glide",
-                                 "Half speed", "Reverse", "Options", "Write notes", "Automation", "RACK", "Mixer"}) {
+                                 "Half speed", "Reverse", "Options", "Automation", "RACK", "Mixer"}) {
             CAPTURE(juce::String{name});
             CHECK(button(name).getCentreY() == doctest::Approx(row.getCentreY()));
             CHECK(rig.page.getComponentAt(button(name).getCentre()) == &find(rig.page, name));
@@ -106,10 +106,9 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
                          button("Wrap"), button("Select all"),
                          button("Select between two slots"), button("Rotate"), button("Dragging moves notes and patterns"),
                          button("Glide"), number("Velocity"), number("Tempo"), number("Shuffle %"),
-                         button("Half speed"), button("Reverse"), button("Options"), button("Write notes"),
+                         button("Half speed"), button("Reverse"), button("Options"),
                          button("Automation"), button("RACK"), button("Mixer")}));
-        CHECK(button("Write notes").getWidth() == doctest::Approx(button("Automation").getWidth()));
-        CHECK(button("Write notes").getHeight() == doctest::Approx(button("Automation").getHeight()));
+        CHECK(button("Automation").getX() - button("Options").getRight() < 25);
         for (const char* name : {"Automation", "RACK", "Mixer", "Piano", "Instrument Edit", "FX Shelf"}) {
             CAPTURE(juce::String{name});
             auto& part = find(rig.page, name);
@@ -266,7 +265,7 @@ TEST_CASE("no two controls overlap, and all of them stay in their places when th
         }
 }
 
-TEST_CASE("one Write sits after Options before Automation with its own red outline and distinct states")
+TEST_CASE("one Write sits in the transport with its own red outline and distinct states")
 {
     const juce::Colour green{0xff42eb96}, red{0xffff607d};
     for (const auto size : sizes) {
@@ -275,21 +274,10 @@ TEST_CASE("one Write sits after Options before Automation with its own red outli
         rig.setPageSize(size);
         auto& write = find(rig.page, "Write notes");
         auto& automation = find(rig.page, "Automation");
-        REQUIRE(write.getParentComponent() != nullptr);
-        CHECK(write.getParentComponent() != automation.getParentComponent());
-        CHECK(write.getParentComponent() != &rig.controls);
-        CHECK(write.getWidth() == automation.getWidth());
-        CHECK(write.getHeight() == automation.getHeight());
-        CHECK(isInOrder({rig.placeOfButton("Options"), rig.placeOf(write), rig.placeOf(automation)}));
-
-        auto& frame = *write.getParentComponent();
-        const auto frameImage = frame.createComponentSnapshot(frame.getLocalBounds());
-        CHECK(frameImage.getPixelAt(frameImage.getWidth() / 2, 1) == red);
-        CHECK(frameImage.getPixelAt(1, frameImage.getHeight() / 2) == red);
+        CHECK(write.getParentComponent() == find(rig.page, "Follow").getParentComponent());
         auto& cluster = *automation.getParentComponent();
         const auto clusterImage = cluster.createComponentSnapshot(cluster.getLocalBounds());
         CHECK(clusterImage.getPixelAt(clusterImage.getWidth() / 2, 1) == green);
-        CHECK(rig.placeOf(frame).getRight() < rig.placeOf(cluster).getX());
 
         const auto onPixels = pointsIn(write, red);
         rig.clickButton("Write notes");
@@ -297,12 +285,13 @@ TEST_CASE("one Write sits after Options before Automation with its own red outli
         const auto offPixels = pointsIn(write, red);
         CHECK(onPixels > write.getWidth() * write.getHeight() / 2);
         CHECK(offPixels < onPixels / 4);
+        CHECK(edgeOf(write) == red);
 
         rig.clickButton("Automation");
         rig.clickButton("FX Shelf");
         REQUIRE(find(rig.page, "FX 1 Delay Ping-pong").isShowing());
         REQUIRE(&find(rig.page, "Write automation controls") == &write);
-        CHECK(isInOrder({rig.placeOfButton("Options"), rig.placeOf(write), rig.placeOf(automation)}));
+        CHECK(isInOrder({rig.placeOfButton("Follow"), rig.placeOf(write), rig.placeOfButton("Step back")}));
         CHECK(rig.page.getComponentAt(rig.placeOf(write).getCentre()) == &write);
         CHECK_FALSE(rig.workspace.isWriting());
         rig.clickButton("Write automation controls");
@@ -534,14 +523,16 @@ TEST_CASE("the transport stays at the top right with a square direction pad")
         const auto forward = rig.placeOfButton("Step forward");
         const auto group = rig.placeOfButton("Group");
         const auto pad = back.getUnion(forward);
-        CHECK(isInOrder({group, play, loop, follow, pad}));
-        CHECK(play.getWidth() > loop.getWidth());
-        CHECK(play.getWidth() > group.getWidth());
+        const auto write = rig.placeOfButton("Write notes");
+        CHECK(isInOrder({group, play, loop, follow, write, pad}));
+        for (const auto button : {play, loop, follow, write})
+            CHECK(button.withX(group.getX()) == group);
+        CHECK(pad.getX() - write.getRight() <= 8);
         CHECK(pad.getWidth() == doctest::Approx(pad.getHeight()));
         CHECK(pad == rig.placeOfButton("Step up").getUnion(rig.placeOfButton("Step down")));
-        CHECK(isSameColumn(loop, rig.placeOfButton("Undo")));
-        CHECK(isSameColumn(follow, rig.placeOfButton("Redo")));
-        CHECK(isSameColumn(group.getUnion(play), rig.placeOfNumber("Playback Volume")));
+        CHECK(isSameColumn(follow, rig.placeOfButton("Undo")));
+        CHECK(isSameColumn(write, rig.placeOfButton("Redo")));
+        CHECK(isSameColumn(group.getUnion(loop), rig.placeOfNumber("Playback Volume")));
         for (const auto* name : {"Scroll back", "Scroll forward", "Lower pattern number", "Higher pattern number"})
             CHECK_FALSE(find(rig.page, name).isShowing());
     }
@@ -572,27 +563,27 @@ TEST_CASE("the direction pad shows the panel along both diagonals and accepts pr
     }
 }
 
-TEST_CASE("Follow has a red dot, and lights up in red while it is on")
+TEST_CASE("Follow uses the Loop colours and has no red record dot")
 {
     RowsPage rig;
-    auto& record = find(rig.page, "Follow");
-    CHECK(pointsIn(record, look::colour::ribbitRed) > 100);
-    CHECK(edgeOf(record) == look::colour::outline);
+    auto& follow = find(rig.page, "Follow");
+    CHECK(pointsIn(follow, look::colour::ribbitRed) == 0);
+    CHECK(edgeOf(follow) == look::colour::outline);
 
     rig.clickButton("Follow");
     CHECK(rig.workspace.isRecordOn());
-    CHECK(record.getToggleState());
-    record.setState(juce::Button::buttonNormal);
-    CHECK(pointsIn(record, look::colour::ribbitRed) > record.getWidth() * record.getHeight() / 2);
-    CHECK(pointsIn(record, look::colour::text) > 100); // The dot, the word and the bar that says "on".
+    CHECK(follow.getToggleState());
+    follow.setState(juce::Button::buttonNormal);
+    CHECK(pointsIn(follow, look::colour::ribbitRed) == 0);
+    CHECK(pointsIn(follow, look::colour::active) > follow.getWidth() * follow.getHeight() / 2);
 
     rig.workspace.togglePlay();
     CHECK(rig.workspace.isRecording());
     rig.workspace.togglePlay();
-    CHECK(record.getToggleState()); // For the next try.
+    CHECK(follow.getToggleState()); // For the next try.
     rig.clickButton("Follow");
     CHECK_FALSE(rig.workspace.isRecordOn());
-    CHECK_FALSE(record.getToggleState());
+    CHECK_FALSE(follow.getToggleState());
 }
 
 TEST_CASE("Follow toggles live recording without changing Write or Loop")
