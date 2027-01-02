@@ -566,6 +566,7 @@ TEST_CASE("the words of the picture of a compressor have room beside each other"
     const mixer::SquashHistory::Loudest some{-1.14f, 0.96f};
     CHECK(mixer::loudestInWords(some, 0) == "Loudest before " + minus + "1.1 dB, after +1.0 dB");
     CHECK(mixer::loudestInWords(some, 1) == "Loudest in Track 1 " + minus + "1.1 dB, out +1.0 dB");
+    CHECK(mixer::loudestInWords(some, 0, true) == "Loudest detector " + minus + "1.1 dB, out +1.0 dB");
     const int threeSecondsAgo = picture.plot().getRight() - picture.plot().getWidth() * 3 / 4;
     for (const int track : {0, trackCount}) {
         const auto widest = mixer::loudestInWords(mixer::SquashHistory::Loudest{-35.9f, -35.9f}, track);

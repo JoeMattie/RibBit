@@ -131,6 +131,15 @@ TEST_CASE("the numbers are the squashing of the moment, the most of the last sec
     CHECK(loudest->after == doctest::Approx(-6.02).epsilon(0.01));
 }
 
+TEST_CASE("the compressor reports audible output even when Bass cut leaves the detector below the plot")
+{
+    SquashHistory history;
+    CHECK(history.update(Pieces(60, {.before = 0.001f, .after = 0.5f}), beginning, noDelay));
+    const auto loudest = history.loudest();
+    REQUIRE(loudest.has_value());
+    CHECK(loudest->after == doctest::Approx(-6.02).epsilon(0.01));
+}
+
 TEST_CASE("for another compressor the picture begins empty, also without what was still waiting")
 {
     SquashHistory history;
