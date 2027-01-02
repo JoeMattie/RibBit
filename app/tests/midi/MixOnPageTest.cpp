@@ -109,7 +109,7 @@ std::vector<Change> allChanges()
         juce::Point<int> distance;
     };
     for (const auto& [name, distance] :
-         {Fader{"Tempo", {-9, 0}}, Fader{"Shuffle %", {9, 0}}, Fader{"Velocity", {-9, 0}}}) {
+         {Fader{"Tempo", {0, 9}}, Fader{"Shuffle %", {0, -9}}, Fader{"Velocity", {0, 9}}}) {
         const auto add = [&changes, &name](const char* way, std::function<void(MixingPage&)> happens, int steps = 1) {
             changes.push_back({(name + way).toStdString(), std::move(happens), steps});
         };
@@ -237,7 +237,7 @@ struct WayOfHand {
 /// Another step of the slider each 20 ms.
 Hand dragOfVelocity(int start, int moves)
 {
-    const auto fromStart = [](int move) { return juce::Point{-2 * move, 0}; };
+    const auto fromStart = [](int move) { return juce::Point{0, 2 * move}; };
     Hand hand{{start, {[](auto& rig) { rig.grab("Velocity"); }}}};
     for (int move = 1; move <= moves; ++move)
         hand[start + 20 * move] = {[=](auto& rig) { rig.pull("Velocity", fromStart(move)); }};

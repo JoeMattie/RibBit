@@ -71,7 +71,10 @@ private:
     WheelNotches notches;
     TypedNumber number;
     juce::String textBeforeTyping;
-    EscapableSlider slider{juce::Slider::LinearHorizontal, juce::Slider::NoTextBox};
+    struct NumberSlider final : EscapableSlider {
+        using EscapableSlider::EscapableSlider;
+        void paint(juce::Graphics&) override;
+    } slider{juce::Slider::LinearHorizontal, juce::Slider::NoTextBox};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NumberControl)
 };

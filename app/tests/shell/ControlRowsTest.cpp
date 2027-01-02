@@ -2008,7 +2008,7 @@ TEST_CASE("footer switches value buttons and anchors drags without moving naviga
             CHECK(rig.places() == closed);
             rig.pressWithReturn("Tempo");
             REQUIRE(track.isShowing());
-            CHECK(track.getPositionOfValue(280) - track.getPositionOfValue(40) == doctest::Approx(134));
+            CHECK(track.getPositionOfValue(40) - track.getPositionOfValue(280) >= 160);
             const auto before = rig.app.editor.song().tempo.value();
             rig.clickButton("Tempo up");
             CHECK(rig.app.editor.song().tempo.value() == before + 1);
@@ -2028,7 +2028,7 @@ TEST_CASE("footer switches value buttons and anchors drags without moving naviga
             }
             rig.clickButton("Shuffle %");
             CHECK_FALSE(track.isShowing());
-            CHECK(shuffle.getWidth() == 190);
+            CHECK(rig.places() == closed);
             rig.clickAt(shuffle, {30, 10});
             CHECK(rig.places() == closed);
             const auto press = rig.placeOf(tempo).getCentre();
@@ -2037,7 +2037,7 @@ TEST_CASE("footer switches value buttons and anchors drags without moving naviga
             CHECK(rig.app.editor.song().tempo.value() == start);
             const auto move = press.translated(0.01f * static_cast<float>(size.x), 0);
             rig.window.dragTo(rig.page, move, rig.time += 20);
-            REQUIRE(tempo.getWidth() == 154);
+            REQUIRE(rig.places() == closed);
             CHECK_FALSE(find(rig.page, "Tempo up").isShowing());
             CHECK(std::abs(rig.app.editor.song().tempo.value() - start - 23) <= 2);
             CHECK(rig.placeOfButton("Automation") == navigation);
@@ -2045,11 +2045,10 @@ TEST_CASE("footer switches value buttons and anchors drags without moving naviga
             rig.window.releaseAt(rig.page, move, rig.time += 20);
             CHECK(rig.places() == closed);
 
-            // At zero Shuffle needs the whole track to the right, nearest navigation.
             const auto right = rig.placeOf(shuffle).getCentre();
             rig.window.pressAt(rig.page, right, rig.time += 1000);
             rig.window.dragTo(rig.page, right.translated(8, 0), rig.time += 20);
-            CHECK(shuffle.getWidth() == 154);
+            CHECK(rig.places() == closed);
             CHECK(rig.controls.getLocalBounds().contains(shuffle.getParentComponent()->getBounds()));
             CHECK(rig.placeOfButton("Half speed").getWidth() > 0);
             CHECK(rig.placeOfButton("Reverse").getWidth() > 0);
@@ -2062,6 +2061,55 @@ TEST_CASE("footer switches value buttons and anchors drags without moving naviga
         }
 }
 
+TEST_CASE("each value opens below its button without moving the row and dismisses on Escape or another click")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        const auto closed = rig.places();
+        for (const auto* name : {"Tempo", "Shuffle %", "Velocity", "Offset"}) {
+            CAPTURE(juce::String(name));
+            const auto button = rig.placeOfButton(name);
+            auto& slider = find<juce::Slider>(rig.page, name);
+            rig.clickButton(name);
+            REQUIRE(slider.isShowing());
+            CHECK(rig.places() == closed);
+            const auto popup = rig.placeOf(*slider.getParentComponent());
+            CHECK(rig.page.getLocalBounds().toFloat().contains(popup));
+            CHECK(std::abs(popup.getCentreX() - button.getCentreX()) <= 1);
+            CHECK(popup.getY() >= button.getBottom());
+            CHECK(popup.getY() <= button.getBottom() + 6);
+            CHECK(slider.isVertical());
+            const auto start = slider.getValue();
+            const bool lower = start == slider.getMaximum();
+            rig.clickButton(juce::String(name) + (lower ? " down" : " up"));
+            CHECK(slider.getValue() == start + (lower ? -1 : 1));
+            rig.clickButton(juce::String(name) + (lower ? " up" : " down"));
+            CHECK(slider.getValue() == start);
+            const auto centre = slider.getLocalBounds().toFloat().getCentre();
+            rig.window.pressAt(slider, centre, rig.time += 1000);
+            const auto above = centre.translated(0, -40);
+            rig.window.dragTo(slider, above, rig.time += 20);
+            rig.window.releaseAt(slider, above, rig.time += 20);
+            rig.deliverChanges();
+            CHECK(slider.getValue() > (slider.getMaximum() + slider.getMinimum()) / 2);
+            const auto image = slider.createComponentSnapshot(slider.getLocalBounds());
+            CHECK(image.getPixelAt(slider.getWidth() / 2, 20) == juce::Colour{0xff08090b});
+            rig.workspace.undo();
+            rig.deliverChanges();
+            CHECK(slider.getValue() == start);
+            CHECK(rig.places() == closed);
+            rig.type(juce::KeyPress::escapeKey);
+            CHECK_FALSE(slider.isShowing());
+            rig.clickButton(name);
+            REQUIRE(slider.isShowing());
+            rig.clickButton(name);
+            CHECK_FALSE(slider.isShowing());
+            CHECK(rig.places() == closed);
+        }
+    }
+}
+
 TEST_CASE("Offset opens beside Velocity and steps through fractions of the selected note")
 {
     for (const auto size : sizes) {
@@ -2071,7 +2119,7 @@ TEST_CASE("Offset opens beside Velocity and steps through fractions of the selec
         rig.clickButton("Offset");
         auto& track = find<juce::Slider>(rig.page, "Offset");
         REQUIRE(track.isShowing());
-        CHECK(track.getPositionOfValue(9) - track.getPositionOfValue(0) == doctest::Approx(134));
+        CHECK(track.getPositionOfValue(0) - track.getPositionOfValue(9) >= 160);
         auto& value = find<juce::Label>(rig.page, "Offset number");
         CHECK(value.getText() == "0");
         for (const auto* text : {"1/8", "1/4", "1/3", "3/8", "1/2", "5/8", "2/3", "3/4", "7/8"}) {
@@ -2081,12 +2129,22 @@ TEST_CASE("Offset opens beside Velocity and steps through fractions of the selec
         rig.clickButton("Offset down");
         CHECK(value.getText() == "3/4");
         rig.clickSlot({2, 7});
-        CHECK(track.isShowing());
+        CHECK_FALSE(track.isShowing());
         CHECK_FALSE(track.isEnabled());
         rig.clickSlot(rig.start);
         CHECK(track.isEnabled());
         CHECK(value.getText() == "3/4");
     }
+}
+
+TEST_CASE("Offset cannot delay a note into its occupied neighbour")
+{
+    RowsPage rig;
+    rig.put(rig.start.track, rig.start.step + 1, noteWith(64));
+    rig.clickButton("Offset");
+    rig.clickButton("Offset up");
+    CHECK(rig.noteAt(rig.start.track, rig.start.step)->offset == NoteOffset{});
+    CHECK(find<juce::Label>(rig.page, "Offset number").getText() == "0");
 }
 
 TEST_CASE("dragging Offset previews one edit and restores the footer on release or Escape")
@@ -2105,7 +2163,7 @@ TEST_CASE("dragging Offset previews one edit and restores the footer on release 
         CHECK(offset().parts() > 0);
         rig.window.dragTo(rig.page, end, rig.time += 20);
         CHECK(offset() == NoteOffset(21));
-        CHECK(find(rig.page, "Offset").getWidth() == 154);
+        CHECK(rig.places() == closed);
         rig.window.releaseAt(rig.page, end, rig.time += 20);
         CHECK(rig.places() == closed);
         CHECK(rig.workspace.cursor() == rig.start);
@@ -2153,6 +2211,8 @@ TEST_CASE("vertical footer drags keep the thumb at the press and leave the row i
             CHECK(tempo() == start);
             const auto image = rig.page.createComponentSnapshot(rig.page.getLocalBounds());
             const auto point = press.roundToInt();
+            if (start == 160)
+                CHECK(image.getPixelAt(point.x, point.y - 20) == juce::Colour{0xff08090b});
             for (const int dx : {-5, 0, 5})
                 CHECK(image.getPixelAt(point.x + dx, point.y) == look::colour::text);
             rig.window.dragTo(rig.page, move, rig.time += 20);

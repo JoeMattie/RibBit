@@ -4,7 +4,7 @@
 namespace iconsequence {
 
 namespace {
-constexpr int travel = 134, inset = 10, dragWidth = travel + 2 * inset, openWidth = dragWidth + 36;
+constexpr int travel = 134, inset = 10;
 constexpr int sliderGap = 4;
 
 void distribute(const std::vector<juce::Component*>& parts, int first, int count, juce::Rectangle<int> area)
@@ -12,6 +12,16 @@ void distribute(const std::vector<juce::Component*>& parts, int first, int count
     const auto edge = [&](int i) { return area.getX() + (area.getWidth() + sliderGap) * i / count; };
     for (int i = 0; i < count; ++i)
         parts[first + i]->setBounds(edge(i), area.getY(), edge(i + 1) - edge(i) - sliderGap, area.getHeight());
+}
+
+void paintTrack(juce::Graphics& g, float x, float top, float bottom, float y)
+{
+    g.setColour(juce::Colour{0xff08090b});
+    g.fillRoundedRectangle(x - 6, top, 12, bottom - top, 3);
+    g.setColour(look::colour::active);
+    g.fillRoundedRectangle(x - 6, y, 12, bottom - y, 3);
+    g.setColour(look::colour::text);
+    g.fillRoundedRectangle(x - 10, y - 5, 20, 10, 2);
 }
 } // namespace
 
@@ -21,68 +31,53 @@ void ValueSliderRow::place(juce::Rectangle<int> bounds, std::vector<juce::Compon
         if (auto* value = dynamic_cast<NumberControl*>(previous);
             value && std::ranges::find(buttons, value) == buttons.end())
             value->footer->finish();
-    if (active && std::ranges::find(buttons, active) == buttons.end()) {
-        active = nullptr;
-        anchor.reset();
-    }
-    // Clone and Select hide an open value temporarily. Only losing the selection closes it.
     std::erase_if(buttons, [](auto* part) { return !part->isVisible(); });
-    area = bounds;
+    if (active && std::ranges::find(buttons, active) == buttons.end())
+        open(nullptr);
     parts = std::move(buttons);
+    const int count = static_cast<int>(parts.size());
+    const int fixed = playbackArea.isEmpty() ? 0 : 4;
+    distribute(parts, 0, count - fixed, bounds);
+    distribute(parts, count - fixed, fixed, playbackArea);
     for (auto* part : parts) {
-        if (auto* value = dynamic_cast<NumberControl*>(part); value && !value->footer) {
-            value->footer = std::make_unique<ValueSlider>(*this, *value);
-            value->addAndMakeVisible(*value->footer);
-            // A quick second click on the revealed track still belongs to the same button.
-            value->footer->addChildComponent(value->slider);
-            value->footer->addChildComponent(value->number);
+        if (auto* value = dynamic_cast<NumberControl*>(part)) {
+            if (!value->footer) {
+                value->footer = std::make_unique<ValueSlider>(*this, *value);
+                value->addAndMakeVisible(*value->footer);
+            }
+            value->footer->refresh();
         }
     }
-    layout();
 }
 
-void ValueSliderRow::open(NumberControl* next, std::optional<int> dragLeft)
+void ValueSliderRow::open(NumberControl* next)
 {
-    if ((pressedValue && pressedValue != next) || (active && active != next && active->heldSlider()))
+    if (active == next || (active && active->heldSlider()))
         return;
-    active = next;
-    anchor = dragLeft;
-    layout();
-}
-
-void ValueSliderRow::layout()
-{
-    const int count = static_cast<int>(parts.size());
-    if (!active || !active->isVisible() || count < 2) {
-        const int fixed = playbackArea.isEmpty() ? 0 : 4;
-        distribute(parts, 0, count - fixed, area);
-        distribute(parts, count - fixed, fixed, playbackArea);
-    } else {
-        const auto available = playbackArea.isEmpty() ? area : area.withRight(playbackArea.getRight());
-        const int left = static_cast<int>(std::ranges::find(parts, active) - parts.begin());
-        const int right = count - left - 1;
-        const int width = anchor ? dragWidth : openWidth;
-        const int spread = (available.getWidth() - width) * left / (count - 1);
-        // A drag at zero Shuffle would otherwise push Half speed and Reverse out of the row.
-        const int latest = available.getRight() - width - right * (look::size::touchTarget + sliderGap);
-        const int x = std::min(anchor.value_or(available.getX() + spread), latest);
-        distribute(parts, 0, left, area.withRight(x - sliderGap));
-        active->setBounds(x, area.getY(), width, area.getHeight());
-        distribute(parts, left + 1, right, available.withLeft(x + width + sliderGap));
-    }
-    for (auto* part : parts)
-        if (auto* value = dynamic_cast<NumberControl*>(part))
-            value->footer->refresh();
+    auto* previous = std::exchange(active, next);
+    if (previous)
+        previous->footer->refresh();
+    if (active)
+        active->footer->refresh();
 }
 
 ValueSlider::ValueSlider(ValueSliderRow& owner, NumberControl& value)
     : ToolButton("", value.getName().upToFirstOccurrenceOf(" %", false, false), value.getName(), value.tooltip),
       row(owner),
       control(value),
-      up("", juce::String::charToString(0x25b2), value.getName() + " up"),
-      down("", juce::String::charToString(0x25bc), value.getName() + " down")
+      up("+", "", value.getName() + " up"),
+      down(minusSign(), "", value.getName() + " down")
 {
-    onClick = [this] { row.open(expanded() ? nullptr : &control); };
+    onClick = [this] {
+        if (!row.pressedValue)
+            row.open(expanded() ? nullptr : &control);
+    };
+    editor.setMouseClickGrabsKeyboardFocus(false);
+    addChildComponent(editor);
+    control.slider.setSliderStyle(juce::Slider::LinearVertical);
+    editor.addAndMakeVisible(control.slider);
+    control.number.setFont(look::font::readout());
+    editor.addAndMakeVisible(control.number);
     for (auto* step : {&up, &down}) {
         const int delta = step == &up ? 1 : -1;
         step->setMargins({});
@@ -91,14 +86,14 @@ ValueSlider::ValueSlider(ValueSliderRow& owner, NumberControl& value)
             control.endRunOfWheel();
             control.change(control.value() + delta);
         };
-        addChildComponent(step);
+        editor.addAndMakeVisible(step);
     }
 }
 
 void ValueSlider::refresh()
 {
     setBounds(control.getLocalBounds());
-    const bool persistent = expanded() && !row.anchor;
+
     const auto enable = [](ToolButton& step, bool available) {
         if (!available && step.hasKeyboardFocus(false))
             step.giveAwayKeyboardFocus();
@@ -106,22 +101,93 @@ void ValueSlider::refresh()
     };
     enable(up, control.value() < control.range.highest);
     enable(down, control.value() > control.range.lowest);
-    up.setVisible(persistent);
-    down.setVisible(persistent);
-    up.setBounds(dragWidth, 2, 32, getHeight() / 2 - 3);
-    down.setBounds(dragWidth, getHeight() / 2 + 1, 32, getHeight() / 2 - 3);
-    control.slider.setVisible(persistent);
-    control.number.setVisible(persistent);
-    if (persistent) {
-        control.slider.setBounds(0, getHeight() - 24, dragWidth, 20);
-        control.number.setBounds(100, 2, 44, 18);
+    if (editor.isEnabled() != isEnabled()) {
+        editor.setEnabled(isEnabled());
+        if (expanded()) {
+            if (isEnabled())
+                editor.escape.pressed();
+            else
+                editor.escape.released();
+        }
+    }
+    if (expanded()) {
+        auto& host = page();
+        const auto anchor = host.getLocalArea(this, getLocalBounds());
+        constexpr int width = 128, height = 272;
+        editor.setBounds(juce::Rectangle<int>{anchor.getCentreX() - width / 2, anchor.getBottom() + 4, width, height}
+                             .constrainedWithin(host.getLocalBounds()));
+        down.setBounds(6, 28, 32, 32);
+        up.setBounds(90, 28, 32, 32);
+        control.number.setBounds(40, 28, 48, 32);
+        control.slider.setBounds(6, 66, width - 12, height - 74);
+        if (!editor.isVisible()) {
+            host.addAndMakeVisible(editor);
+            host.addMouseListener(&editor, true);
+            editor.escape.pressed();
+        }
+    } else {
+        if (editor.isVisible()) {
+            editor.getParentComponent()->removeMouseListener(&editor);
+            editor.escape.released();
+            editor.setVisible(false);
+            addChildComponent(editor);
+        }
+        editor.setBounds(getLocalBounds());
     }
     repaint();
 }
 
-int ValueSlider::position(int value) const
+juce::Component& ValueSlider::page() const
 {
-    return inset + juce::roundToInt(travel * control.slider.valueToProportionOfLength(value));
+    auto* bar = control.getParentComponent();
+    return bar->getParentComponent() ? *bar->getParentComponent() : *bar;
+}
+
+ValueSlider::Editor::~Editor()
+{
+    if (auto* host = getParentComponent())
+        host->removeMouseListener(this);
+}
+
+void ValueSlider::Editor::focusOfChildComponentChanged(FocusChangeType)
+{
+    // A panel or question opened from the keyboard can take focus without an outside click.
+    if (owner.expanded() && !hasKeyboardFocus(true) && getCurrentlyFocusedComponent() && !owner.hasKeyboardFocus(true))
+        owner.row.open(nullptr);
+}
+
+void ValueSlider::Editor::mouseDown(const juce::MouseEvent& event)
+{
+    auto* target = event.originalComponent;
+    if (target != this && !isParentOf(target) && target != &owner)
+        owner.row.open(nullptr);
+}
+
+void ValueSlider::Editor::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
+{
+    // The page also sends us wheel events as an outside-click listener.
+    if (event.eventComponent == this)
+        owner.control.mouseWheelMove(event, wheel);
+}
+
+void ValueSlider::Editor::paint(juce::Graphics& g)
+{
+    const auto panel = getLocalBounds().toFloat().reduced(0.5f);
+    g.setColour(look::colour::panel);
+    g.fillRoundedRectangle(panel, 6);
+    g.setColour(look::colour::outline);
+    g.drawRoundedRectangle(panel, 6, 1);
+    g.setColour(look::colour::text);
+    g.setFont(look::font::label().boldened());
+    g.drawText(owner.getButtonText(), 0, 2, getWidth(), 24, juce::Justification::centred);
+}
+
+void NumberControl::NumberSlider::paint(juce::Graphics& g)
+{
+    if (!isVertical())
+        return EscapableSlider::paint(g);
+    paintTrack(g, static_cast<float>(getWidth()) / 2, getPositionOfValue(getMaximum()),
+               getPositionOfValue(getMinimum()), getPositionOfValue(getValue()));
 }
 
 juce::String ValueSlider::readout() const
@@ -138,26 +204,10 @@ void ValueSlider::paintButton(juce::Graphics& g, bool hovered, bool pressed)
     g.setColour(look::colour::text.withMultipliedAlpha(isEnabled() ? 1.0f : 0.4f));
     auto label = getLocalBounds().reduced(2, 4);
     const auto value = readout();
-    if (!expanded()) {
-        g.setFont(look::font::label());
-        g.drawFittedText(getButtonText(), label.removeFromBottom(14), juce::Justification::centred, 1);
-        g.setFont(look::font::readout());
-        g.drawFittedText(value, label, juce::Justification::centred, 1);
-        return;
-    }
-    g.setFont(look::font::label().boldened());
-    g.drawText(getButtonText(), inset, 2, 86, 18, juce::Justification::centredLeft);
-    if (!row.anchor)
-        return;
-    g.drawText(value, inset, 2, travel, 18, juce::Justification::centredRight);
-    const float x = static_cast<float>(position(control.value()));
-    const float y = static_cast<float>(getHeight() - 14);
-    g.setColour(look::colour::page);
-    g.fillRoundedRectangle(inset, y - 6.0f, travel, 12, 3);
-    g.setColour(look::colour::active);
-    g.fillRoundedRectangle(inset, y - 6.0f, x - inset, 12, 3);
-    g.setColour(look::colour::text);
-    g.fillRoundedRectangle(x - 5.0f, y - 10.0f, 10, 20, 2);
+    g.setFont(look::font::label());
+    g.drawFittedText(getButtonText(), label.removeFromBottom(14), juce::Justification::centred, 1);
+    g.setFont(look::font::readout());
+    g.drawFittedText(value, label, juce::Justification::centred, 1);
 }
 
 void ValueSlider::mouseDown(const juce::MouseEvent& event)
@@ -201,12 +251,7 @@ void ValueSlider::VerticalTrack::paint(juce::Graphics& g)
     g.fillRoundedRectangle(panel, 6);
     g.setColour(look::colour::outline);
     g.drawRoundedRectangle(panel.reduced(0.5f), 6, 1);
-    g.setColour(look::colour::page);
-    g.fillRoundedRectangle(x - 6, top, 12, length, 3);
-    g.setColour(look::colour::active);
-    g.fillRoundedRectangle(x - 6, y, 12, amount, 3);
-    g.setColour(look::colour::text);
-    g.fillRoundedRectangle(x - 10, y - 5, 20, 10, 2);
+    paintTrack(g, x, top, bottom.y, y);
     const juce::Rectangle<float> label{x + 18, y - 11, 50, 22};
     g.setColour(look::colour::page);
     g.fillRoundedRectangle(label, 4);
@@ -228,23 +273,17 @@ void ValueSlider::mouseDrag(const juce::MouseEvent& event)
         if (std::max(std::abs(delta.x), std::abs(delta.y)) < 3)
             return;
         gesture = std::abs(delta.y) > std::abs(delta.x) ? Gesture::vertical : Gesture::horizontal;
+        row.open(nullptr);
         control.slider.onDragStart();
-        if (gesture == Gesture::horizontal) {
-            row.open(&control, juce::roundToInt(press.x) - position(before));
-        } else {
-            auto* page = bar->getParentComponent() ? bar->getParentComponent() : bar;
-            track.showAt(*page, page->getLocalPoint(bar, press), fraction(before));
-        }
+        track.showAt(page(), page().getLocalPoint(bar, press), fraction(before));
     }
     const auto distance = gesture == Gesture::vertical ? -delta.y : delta.x;
     const auto length = gesture == Gesture::vertical ? track.length : travel;
     const int range = control.range.highest - control.range.lowest;
     control.change(before + juce::roundToInt(static_cast<double>(distance) * range / length));
-    if (gesture == Gesture::vertical) {
-        track.amount = fraction(control.value()) * track.length;
-        track.value = readout();
-        track.repaint();
-    }
+    track.amount = fraction(control.value()) * track.length;
+    track.value = readout();
+    track.repaint();
 }
 
 void ValueSlider::mouseUp(const juce::MouseEvent& event)
@@ -267,13 +306,16 @@ void ValueSlider::finish()
     finger.reset();
     row.pressedValue = nullptr;
     const auto last = std::exchange(gesture, Gesture::idle);
-    if (last == Gesture::vertical) {
+    if (last == Gesture::vertical || last == Gesture::horizontal) {
         track.getParentComponent()->removeChildComponent(&track);
         control.slider.onDragEnd();
-    } else if (last == Gesture::horizontal) {
-        control.slider.onDragEnd();
-        row.open(nullptr);
     }
+}
+
+void ValueSlider::dismiss()
+{
+    control.number.hideEditor(true);
+    row.open(nullptr);
 }
 
 void ValueSlider::cancel()

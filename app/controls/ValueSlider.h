@@ -16,13 +16,11 @@ public:
 
 private:
     friend class ValueSlider;
-    void open(NumberControl*, std::optional<int> dragLeft = {});
-    void layout();
+    void open(NumberControl*);
 
-    juce::Rectangle<int> area, playbackArea;
+    juce::Rectangle<int> playbackArea;
     std::vector<juce::Component*> parts;
     NumberControl* active = nullptr;
-    std::optional<int> anchor;
     NumberControl* pressedValue = nullptr;
 };
 
@@ -33,17 +31,29 @@ public:
     void finish();
 
 private:
+    friend class NumberControl;
     bool expanded() const { return row.active == &control; }
     void paintButton(juce::Graphics&, bool, bool) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     void cancel();
-    int position(int value) const;
+    void dismiss();
+    juce::Component& page() const;
     juce::String readout() const;
 
     ValueSliderRow& row;
     NumberControl& control;
+    struct Editor final : juce::Component {
+        explicit Editor(ValueSlider& button) : owner(button) {}
+        ~Editor() override;
+        void focusOfChildComponentChanged(FocusChangeType) override;
+        void paint(juce::Graphics&) override;
+        void mouseDown(const juce::MouseEvent&) override;
+        void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+        ValueSlider& owner;
+        EscapeWhileHeld escape{owner, [this] { owner.dismiss(); }};
+    } editor{*this};
     ToolButton up, down;
     struct VerticalTrack final : juce::Component {
         void showAt(juce::Component& page, juce::Point<float> point, float fraction);

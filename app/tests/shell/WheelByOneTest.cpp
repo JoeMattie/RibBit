@@ -230,6 +230,8 @@ void drag(WheelPage& rig, const std::function<void()>& onTheWay, const std::func
 {
     auto& slider = rig.slider();
     const auto placeOf = [&slider](int amount) {
+        if (slider.isVertical())
+            return juce::Point{static_cast<float>(slider.getWidth()) / 2, slider.getPositionOfValue(amount)};
         return juce::Point{static_cast<float>(slider.getPositionOfValue(amount)),
                            static_cast<float>(slider.getHeight()) / 2};
     };
