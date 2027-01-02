@@ -724,3 +724,22 @@ TEST_CASE("MCP Pattern Grid and Note Grid reject out-of-bounds and invalid-type 
 
     server.stop();
 }
+
+TEST_CASE("MCP Offset checks the final note arrangement by pattern and place")
+{
+    test::Rig rig;
+    auto& server = rig.model.mcp();
+    REQUIRE(server.startOnPort(0));
+    const int port = server.boundPort();
+    requireToolOk(port, 1, "set_note", R"({"patternId":0,"track":0,"step":5,"pitch":60,"offset":12})");
+    const auto before = rig.app.editor.snapshot();
+    requireToolOk(port, 2, "set_note", R"({"place":0,"track":0,"step":6,"pitch":64})");
+    const auto edited = requireToolOk(port, 3, "edit_note", R"({"patternId":0,"track":0,"step":5,"offset":6})");
+    CHECK(static_cast<int>(edited["note"]["offset"]) == 0);
+    requireToolOk(port, 4, "undo");
+    CHECK(rig.app.editor.snapshot() == before);
+    requireToolOk(port, 5, "batch_edit_notes", R"({"patternId":0,"edits":[
+        {"track":0,"step":6,"kind":"note","pitch":64},
+        {"track":0,"step":6,"kind":"empty"}]})");
+    CHECK(rig.app.editor.snapshot() == before);
+}
