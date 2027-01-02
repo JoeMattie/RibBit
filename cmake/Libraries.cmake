@@ -60,7 +60,7 @@ function(iconsequence_test_program name)
     set(support "${PROJECT_SOURCE_DIR}/tests/support")
     add_executable(${target} "${support}/TestMain.cpp" "${support}/AllocationCount.cpp" ${arg_SOURCES})
     target_link_libraries(${target} PRIVATE ${arg_DEPENDS_ON} doctest::doctest)
-    iconsequence_compiler_settings(${target})
+    iconsequence_test_settings(${target})
 
     set(runs ${target})
     set(all_but_slow "")
