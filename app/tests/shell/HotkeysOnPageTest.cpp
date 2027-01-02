@@ -231,3 +231,12 @@ TEST_CASE("the 1 shortcut leaves the song alone when Patterns owns the edit bar"
         CHECK(find<juce::Component>(rig.page, "Edit target").getDescription() == "Patterns");
     }
 }
+
+TEST_CASE("T adds an automation event after leaving Piano")
+{
+    HotkeyPage rig;
+    rig.clickButton("Automation");
+    REQUIRE_FALSE(rig.workspace.shownAutomation().contains(rig.start));
+    rig.typeAt('T');
+    CHECK(rig.workspace.shownAutomation().contains(rig.start));
+}

@@ -27,6 +27,8 @@ public:
     ShelfHotkeys(const Buttons&, const Toggles&, LetterAt);
     ~ShelfHotkeys() override;
 
+    ToolButton* newAutomation = nullptr; // On the page, New shares T with Stop note.
+
     /// Returns whether the key belongs to a button, also when it did nothing.
     bool press(const juce::KeyPress&);
     void repeat(int keyCode);

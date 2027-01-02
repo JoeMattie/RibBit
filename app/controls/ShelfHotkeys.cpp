@@ -112,6 +112,12 @@ bool ShelfHotkeys::press(const juce::KeyPress& press)
     if (!index || isForOthers(*index))
         return false;
     auto& button = *buttons[static_cast<std::size_t>(*index)];
+    constexpr auto stop = inRow + static_cast<int>(placesUnderFirstRow.find('T'));
+    if (*index == stop && !button.isVisible() && newAutomation) {
+        if (newAutomation->isVisible() && newAutomation->isEnabled() && isInReach(*newAutomation))
+            newAutomation->onClick();
+        return true;
+    }
     // The pattern commands share these slots. A digit must never press the hidden note command underneath.
     if (isDigit(*index) && !button.isVisible())
         return true;
