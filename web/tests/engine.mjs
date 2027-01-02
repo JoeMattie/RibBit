@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 
 const bytes = await readFile(process.argv[2]);
 const unexpected = () => { throw Error('Unexpected runtime call'); };
@@ -30,3 +31,29 @@ for (let step = 0; step < 18; ++step) {
     if (step < 16) assert.equal(peak, 0);
     if (step === 16) assert.ok(peak > 0.001);
 }
+
+const worker = {};
+let Processor;
+const messages = [];
+runInNewContext(await readFile(new URL('../renderer.js', import.meta.url), 'utf8'), worker);
+runInNewContext(await readFile(new URL('../worklet.js', import.meta.url), 'utf8'), {
+    AudioWorkletProcessor: class {
+        port = { postMessage: step => messages.push([step, frame]) };
+    },
+    registerProcessor: (_, processor) => { Processor = processor; }
+});
+const blocks = 6;
+const worklet = new Processor({ processorOptions: { blocks } });
+const input = { postMessage: data => output.onmessage({ data }) };
+const output = { postMessage: data => input.onmessage({ data }) };
+worklet.port.onmessage({ data: input });
+const project = { bpm: 120, notes: [{ track: 0, step: 1, pitch: 69, velocity: 127 }] };
+worker.onmessage({ data: { module: await WebAssembly.compile(bytes), rate: 48000, project, blocks, port: output } });
+
+const audio = new Float32Array(128 * 50);
+let frame;
+for (frame = 0; frame < audio.length; frame += 128)
+    worklet.process([], [[audio.subarray(frame, frame + 128), new Float32Array(128)]]);
+const onset = audio.findIndex(value => value !== 0);
+assert.ok(onset >= 6000);
+assert.deepEqual(messages, [[0, 0], [1, onset - onset % 128]]);
