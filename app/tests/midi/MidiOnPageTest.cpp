@@ -221,8 +221,7 @@ TEST_CASE("one hand holds a MIDI chord while the other turns Width, and the next
     MidiPage rig;
     rig.app.workspace.keyClock = [] { return at(20'000); };
     rig.app.workspace.setWriting(true);
-    rig.button("Edit").onClick();
-    rig.settle();
+    rig.editSound();
     auto& width = find<ControlTile>(rig.page, "Sound Width");
     const auto turn = [&width](int key) { CHECK(width.keyPressed(juce::KeyPress{key})); };
     const auto pitches = [&rig] {
@@ -438,8 +437,7 @@ TEST_CASE("a held MIDI chord goes on after a choice from the menu of a sound con
 {
     AppInFront front;
     ClosingMidiPage rig;
-    rig.button("Edit").onClick();
-    rig.settle();
+    rig.editSound();
     rig.goTo(ClosingMidiPage::closing - 500);
     rig.hit(48);
     rig.hit(52);

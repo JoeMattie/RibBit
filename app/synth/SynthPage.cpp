@@ -147,9 +147,7 @@ public:
     {
         const auto* sound = instrument.sound();
         picker.refresh();
-        const auto isChanged = instrument.differsFromPreset();
-        name.showName(sound == nullptr ? "Choose a sound" : instrument.shownName() + (isChanged ? " (changed)" : ""),
-                      listIsOpen ? "Shows the controls again" : "Shows all sounds to choose from");
+        name.showName(instrument.soundLabel(), listIsOpen ? "Return to playing" : "Shows all sounds to choose from");
         name.setToggleState(listIsOpen, juce::dontSendNotification);
         const auto isDrawingUnfinished = drawing.isWaiting(); // The sound has it already, although nothing shows it.
         set.setEnabled(sound != nullptr);
@@ -324,7 +322,7 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
         title->refresh(sounds.isVisible());
         controls.repaint();
     };
-    title->name.onClick = [this] { show(sounds.isVisible() ? Shows::controls : Shows::sounds); };
+    title->name.onClick = [this, &context] { toggleSounds(context.panels); };
     title->save.onClick = [this] { save(); };
     title->saveAs.onClick = [this] {
         refresh();
@@ -383,6 +381,14 @@ bool SynthPage::goBack()
     const auto wasDrawing = drawing.isOn();
     drawing.cancel();
     return wasDrawing;
+}
+
+void SynthPage::toggleSounds(PanelHost& panels)
+{
+    if (sounds.isVisible())
+        return panels.returnToPlaying(PanelHost::Exit::set);
+    drawing.cancel();
+    show(Shows::sounds);
 }
 
 void SynthPage::show(Shows view)

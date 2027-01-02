@@ -67,6 +67,15 @@ public:
             held->notes.push_back({pitch, note.velocity, tick});
     }
 
+    void followLengths(std::span<const InstrumentSound> sounds, std::int64_t tick)
+    {
+        for (auto& held : heldOn)
+            if (held) {
+                const auto index = static_cast<std::size_t>(held->instrument.value() - InstrumentNumber::lowest);
+                held->sound.followLength(sounds[index], framesPerStep(tempo, 1000), msFrom(held->soundStart, tick));
+            }
+    }
+
     void release(int track, std::int64_t tick)
     {
         auto& held = heldOn.at(static_cast<std::size_t>(track));
@@ -143,6 +152,12 @@ MidiNotes midiNotesOf(const Song& song)
     std::optional<HeardSettings> heard;
     if (!playable.automation().isEmpty())
         heard.emplace().follow(playable);
+    const bool changesLength = std::ranges::any_of(playable.automation().controls(), [](std::size_t number) {
+        if (number >= automated::firstOfTracks)
+            return false;
+        const auto control = automated::Setting::from(number).control;
+        return control == Control::lengthMs || control == Control::lengthSteps || control == Control::lengthSync;
+    });
     NoteCollector notes(song.tempo);
     MidiNotes result;
     std::vector<NoteEvent> events;
@@ -150,26 +165,33 @@ MidiNotes midiNotesOf(const Song& song)
         events.clear();
         sequencer.render(song, 1, events);
         const bool playing = sequencer.state() == PlayState::playing;
-        if (playing && heard)
+        if (playing && heard) {
             heard->beginStep(playable, sequencer);
+            heard->slide(playable, sequencer, sequencer.ticksInColumn(song, 1));
+        }
         const auto rest = playing ? static_cast<int>(sequencer.framesLeftInStep(song)) : 0;
         const auto onBoundary = events.size();
         sequencer.render(song, rest, events);
         const auto stepEnd = result.end + (1 + rest) / framesPerTick;
-        for (std::size_t i = 0; i < events.size(); ++i) {
-            const NoteEvent& event = events[i];
+        const auto collect = [&](const NoteEvent& event, int frame) {
             if (silent.at(static_cast<std::size_t>(event.track)))
-                continue;
-            const int frame = i < onBoundary ? 0 : 1 + event.frame;
+                return;
             const auto tick = result.end + (frame + framesPerTick / 2) / framesPerTick;
             if (const auto* start = std::get_if<NoteStart>(&event.action)) {
-                if (heard && playing)
+                if (heard && playing && frame > 0)
                     heard->slide(playable, sequencer, sequencer.ticksInColumn(song, 1 + rest - frame));
                 const auto sounds = heard ? heard->instruments() : playable.instruments();
                 notes.start(event.track, start->note, tick, stepEnd, sounds);
             } else
                 notes.release(event.track, tick);
-        }
+        };
+        // Playback gives a glide the held voice before the new Length can release it.
+        for (std::size_t i = 0; i < onBoundary; ++i)
+            collect(events[i], 0);
+        if (playing && heard && changesLength)
+            notes.followLengths(heard->instruments(), result.end);
+        for (std::size_t i = onBoundary; i < events.size(); ++i)
+            collect(events[i], 1 + events[i].frame);
         if (!playing)
             break;
         if (const PlayPosition& now = sequencer.position(); now.step == 0)

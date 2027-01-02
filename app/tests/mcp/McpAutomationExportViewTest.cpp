@@ -1286,6 +1286,74 @@ TEST_CASE("Automation graph and FX Shelf select the same control without writing
     server.stop();
 }
 
+TEST_CASE("Sound picker and editor return to the playing keys with the chosen instrument")
+{
+    test::PageWithButtons rig;
+    auto& server = rig.model.mcp();
+    REQUIRE(server.startOnPort(0));
+    int request = 0;
+    const auto call = [&](const char* tool, const char* args) {
+        const auto result = callTool(server.boundPort(), ++request, tool, args);
+        REQUIRE(result["error"].isVoid());
+        REQUIRE_FALSE(static_cast<bool>(result["result"]["isError"]));
+        rig.deliverChanges();
+    };
+    const auto picker = [&] { return test::find<juce::Component>(rig.page, "Sounds").isShowing(); };
+    call("create_instrument", R"({"name":"Second","select":false})");
+    call("load_preset", R"({"source":"factory","folder":"Kick","name":"Iron Heel","instrument":1})");
+    SUBCASE("The playing header follows the same preset changes as the picker")
+    {
+        rig.clickButton("Sound: Iron Heel");
+        REQUIRE(picker());
+        call("set_instrument_params", R"({"instrument":1,"sound_volume":0})");
+        REQUIRE(test::find(rig.page, "Sound: Iron Heel (changed)").isShowing());
+        rig.clickButton("Piano");
+        CHECK(test::find(rig.page, "Sound: Iron Heel (changed)").isShowing());
+        call("undo", "{}");
+        CHECK(test::find(rig.page, "Sound: Iron Heel").isShowing());
+    }
+    SUBCASE("Sound opens the picker from the shelf and the editor")
+    {
+        call("set_view", R"({"view":"fx_shelf"})");
+        rig.clickButton("Instrument Edit");
+        REQUIRE(picker());
+        rig.clickPickerEdit();
+        REQUIRE_FALSE(picker());
+        auto& editor = test::find<juce::Component>(rig.page, "Edit instrument");
+        REQUIRE(test::find<juce::Component>(editor, "Controls").isShowing());
+        rig.clickButton("Instrument Edit");
+        CHECK(picker());
+    }
+    SUBCASE("Return by name or Piano")
+    {
+        call("set_write", R"({"enabled":false})");
+        for (const juce::String mode : {"Piano", "Keytar", "Pads", "Computer keys"}) {
+            CAPTURE(mode.toStdString());
+            rig.clickButton(mode);
+            for (const juce::String leave : {"Sound: Second", "Piano"}) {
+                call("select_instrument", R"({"instrument":1})");
+                if (mode == "Pads")
+                    rig.clickButton("Pad 1");
+                rig.clickButton("Instrument Edit");
+                REQUIRE(picker());
+                rig.clickPickerEdit();
+                call("select_instrument", R"({"instrument":2})");
+                if (leave != "Piano") {
+                    rig.clickButton("Sound: Second");
+                    REQUIRE(picker());
+                }
+                rig.clickButton(leave);
+                REQUIRE_FALSE(rig.isPanelOpen());
+                CHECK(test::find(rig.page, mode).getToggleState());
+                CHECK(rig.workspace.instrumentForEditing().value() == 2);
+            }
+            if (mode != "Piano")
+                rig.clickButton(mode);
+        }
+    }
+    server.stop();
+}
+
 TEST_CASE("Piano plays the instrument selected in Instrument Edit with or without FX Shelf")
 {
     test::PageWithButtons rig;

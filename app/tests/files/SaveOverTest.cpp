@@ -1,6 +1,7 @@
 #include "PageRig.h"
 #include "SoundsRig.h"
 #include "core/edit/InstrumentCommands.h"
+#include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
 #include "synth/SoundList.h"
 #include "synth/SynthPage.h"
@@ -329,6 +330,49 @@ TEST_CASE("when somebody else has changed the file meanwhile, Save asks for a na
     CHECK_FALSE(rig.isNaming());
     CHECK(rig.bass.loadFileAsString() == theirs); // The list has never shown this one, so both stay.
     CHECK(rig.folders.sounds.getNumberOfChildFiles(juce::File::findFiles) == 2);
+}
+
+TEST_CASE("Save asks before writing over an identical own sound that took the old name while the song was closed")
+{
+    SavePage rig;
+    const auto drums = rig.folders.sounds.getChildFile("Drums/Probe.bit");
+    const auto pads = rig.folders.sounds.getChildFile("Pads/Probe.bit");
+    const auto original = textOf(soundCalled("Probe", 0.25));
+    test::DeskRig::putOnDisk(drums, original);
+    rig.start();
+    rig.page().show(SynthPage::Shows::sounds);
+    rig.app->press(rig.page(), "Drums");
+    rig.app->press(rig.page(), "Probe");
+    const auto rules = soundRulesOf(controlTable());
+    const auto song = rig.app->app.desk.asWritten(rig.app->app.editor.snapshot());
+    const auto file = songToText(*song, rules).value();
+    rig.app.reset();
+
+    REQUIRE(drums.deleteFile());
+    test::DeskRig::putOnDisk(pads, original);
+    rig.start();
+    auto& reopened = rig.app->app;
+    REQUIRE(reopened.workspace.openSong(songFromText(file, rules).value().song).ok());
+    rig.app->settle();
+    rig.change(0.75);
+    const auto edited = reopened.editor.song();
+    rig.pressSave();
+    REQUIRE(rig.isNaming());
+    CHECK(rig.nameField().getText() == "Probe");
+    rig.app->press(*rig.nameField().getParentComponent(), "Cancel");
+    CHECK(reopened.editor.song() == edited);
+    CHECK(pads.loadFileAsString() == original);
+
+    rig.pressSave();
+    REQUIRE(rig.isNaming());
+    juce::Thread::sleep(600); // Replace becomes available after half a second.
+    rig.app->press(*rig.nameField().getParentComponent(), "Replace");
+    rig.bass = pads;
+    CHECK(rig.valueOnDisk() == valueOf(soundCalled("", 0.75)));
+    rig.change(0.5);
+    rig.pressSave();
+    CHECK_FALSE(rig.isNaming());
+    CHECK(rig.valueOnDisk() == valueOf(soundCalled("", 0.5)));
 }
 
 TEST_CASE("Save writes an own sound where it has gone to, without a question")

@@ -1,5 +1,6 @@
 #include "../HiddenWindow.h"
 #include "SynthRig.h"
+#include "files/SharedSettings.h"
 #include "synth/ToText.h"
 #include "synth/instruments/Factory.h"
 
@@ -497,4 +498,142 @@ TEST_CASE("Custom swaps stay separate from Sound when a user changes a preset in
     rig.buttonFor("Ash").onClick();
     rig.settle();
     CHECK(rig.sound().controls == rough.controls);
+}
+
+TEST_CASE("A favorite star takes the press without playing, loading or carrying a sound")
+{
+    ListRig rig{4};
+    rig.openList();
+    rig.openFolder("Custom 1");
+    test::HiddenWindow window{*rig.page};
+    const auto before = rig.sound();
+    const juce::ScopedValueSetter<bool (*)()> notLost{MouseCarry::isMouseLost, +[] { return false; }};
+    auto time = juce::Time::currentTimeMillis();
+    const auto names = ListRig::namesOn(rig.sounds());
+    const auto name = rig.sounds().at(2)->getButtonText();
+    const auto corner = [](const juce::Component& button) {
+        return juce::Point<float>{static_cast<float>(button.getWidth() - 9), 9.0f};
+    };
+    auto& source = *rig.sounds().at(2);
+    auto& target = *rig.sounds().front();
+    const auto middle = target.getLocalBounds().toFloat().getCentre();
+    window.pressAt(source, corner(source), time);
+    CHECK(rig.run(24000) == 0.0f);
+    window.dragTo(target, middle, time + 500);
+    window.releaseAt(target, middle, time + 550);
+    rig.settle();
+    CHECK(ListRig::namesOn(rig.sounds()) == names);
+    CHECK(rig.sound() == before);
+
+    auto& button = *rig.sounds().at(2);
+    window.clickAt(button, corner(button), time += 1000);
+    rig.settle();
+    CHECK(rig.run(24000) == 0.0f);
+    CHECK(rig.sound() == before);
+    REQUIRE(rig.sounds().front()->getButtonText() == name);
+    auto& favorite = *rig.sounds().front();
+    window.clickAt(favorite, corner(favorite), time + 1000);
+    rig.settle();
+    CHECK(ListRig::namesOn(rig.sounds()) == names);
+    CHECK(rig.sound() == before);
+
+    auto& destination = *rig.sounds().front();
+    window.press(*rig.sounds().at(2), time += 2000);
+    window.dragTo(destination, corner(destination), time + 50);
+    window.releaseAt(destination, corner(destination), time + 100);
+    rig.settle();
+    CHECK(ListRig::namesOn(rig.sounds()) == names);
+    CHECK(rig.sound() == before);
+}
+
+TEST_CASE("A factory favorite survives restart and leaves a same-named user sound alone")
+{
+    const juce::TemporaryFile settings;
+    for (const bool restarted : {false, true}) {
+        test::Rig rig{std::make_unique<SharedSettings>(settings.getFile())};
+        OwnPresetsInMemory own;
+        const auto& sound = factoryPresets(Family::kick).back().sound;
+        REQUIRE(own.save({sound, "Kick"}).ok());
+        PresetList presets{factoryFolders(), own, rig.app};
+        OpenInstrument instrument{rig.app, controlTable(), presets};
+        SynthPage page{rig.app, instrument, SynthPage::Shows::sounds};
+        page.setSize(1248, 169);
+        test::HiddenWindow window{page};
+        test::click(page, "Factory folder Kick");
+        test::deliverMessages();
+        const auto title = "Favorite " + toText(sound.name);
+        if (!restarted) {
+            auto& star = test::find(page, title);
+            const auto* button = star.findParentComponentOfClass<juce::TextButton>();
+            REQUIRE(button);
+            ListRig::viewOf(*button).setViewPosition(0, button->getY());
+            window.click(star, juce::Time::currentTimeMillis());
+            test::deliverMessages();
+        }
+        CHECK(test::find(page, title).getToggleState());
+        CHECK(ListRig::buttonsIn(*viewsIn(page).at(1)).front()->getButtonText() == toText(sound.name));
+        test::press(page, "Kick (yours)");
+        test::deliverMessages();
+        CHECK_FALSE(test::find(page, title).getToggleState());
+    }
+}
+
+TEST_CASE("Custom swaps stay in each favorite group through A-Z, Sound and restart")
+{
+    const juce::TemporaryFile settings;
+    for (const bool restarted : {false, true}) {
+        test::Rig rig{std::make_unique<SharedSettings>(settings.getFile())};
+        OwnPresetsInMemory own;
+        const auto add = [&](const char* name, const char* wave) {
+            REQUIRE(own.save({Instrument{.name = name, .controls = {{"waveform", wave}}}}).ok());
+        };
+        add("amber", "hiss");
+        add("Brass", "sine");
+        add("Cloud", "hiss");
+        add("delta", "sine");
+        add("echo", "saw");
+        add("Zinc", "saw");
+        PresetList presets{builtInPresets(), own, rig.app};
+        OpenInstrument instrument{rig.app, controlTable(), presets};
+        SynthPage page{rig.app, instrument, SynthPage::Shows::sounds};
+        page.setSize(1248, 169);
+        test::HiddenWindow window{page};
+        const juce::ScopedValueSetter<bool (*)()> notLost{MouseCarry::isMouseLost, +[] { return false; }};
+        auto time = juce::Time::currentTimeMillis();
+        const auto press = [&](const juce::String& name) {
+            test::press(page, name);
+            test::deliverMessages();
+        };
+        const auto drag = [&](const char* from, const char* to) {
+            auto& target = test::buttonNamed(page, to);
+            window.press(test::buttonNamed(page, from), time += 1000);
+            window.dragTo(target, target.getLocalBounds().toFloat().getCentre(), time += 30);
+            window.release(target, time += 30);
+            test::deliverMessages();
+        };
+        const auto names = [&] { return ListRig::namesOn(ListRig::buttonsIn(*viewsIn(page).at(1))); };
+        press("Custom 1");
+        if (!restarted) {
+            press("Favorite echo");
+            press("Favorite amber");
+            press("Favorite delta");
+            CHECK(names() == "echo, amber, delta, Brass, Cloud, Zinc");
+            drag("echo", "delta");
+            drag("Brass", "Zinc");
+            drag("delta", "Zinc");
+        }
+        CHECK(names() == "delta, amber, echo, Zinc, Cloud, Brass");
+        press("A-Z");
+        CHECK(names() == "amber, delta, echo, Brass, Cloud, Zinc");
+        press("Sound");
+        const auto deadline = juce::Time::getMillisecondCounter() + 5000;
+        const auto bySound = "delta, echo, amber, Brass, Zinc, Cloud";
+        while (names() != bySound && juce::Time::getMillisecondCounter() < deadline) {
+            juce::Thread::sleep(2);
+            test::deliverMessages();
+        }
+        CHECK(names() == bySound);
+        press("Custom");
+        CHECK(names() == "delta, amber, echo, Zinc, Cloud, Brass");
+    }
 }

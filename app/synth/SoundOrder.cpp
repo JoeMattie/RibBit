@@ -11,6 +11,11 @@ juce::String orderKey(const SoundFolder& folder)
 {
     return "presetOrder." + SoundOrder::folderKey(folder);
 }
+
+juce::String favoriteKey(const SoundFolder& folder)
+{
+    return "presetFavorites." + SoundOrder::folderKey(folder);
+}
 } // namespace
 
 SoundOrder::SoundOrder(juce::PropertySet& store) : settings(store)
@@ -32,6 +37,7 @@ juce::String SoundOrder::folderKey(const SoundFolder& folder)
 
 void SoundOrder::arrange(const SoundFolder& folder, std::vector<PresetList::Entry>& entries)
 {
+    favorites.clear();
     if (folder.kind == SoundFolder::Kind::song)
         return;
 
@@ -62,17 +68,40 @@ void SoundOrder::arrange(const SoundFolder& folder, std::vector<PresetList::Entr
         });
     if (selected == Mode::sound && (own || folder.name.empty()))
         bySound(folder, entries);
+
+    favorites = juce::StringArray::fromLines(settings.getValue(favoriteKey(folder)));
+    if (favorites.isEmpty())
+        return;
+    std::map<juce::String, int> priority;
+    for (int i = 0; i < favorites.size(); ++i)
+        priority.emplace(favorites[i], selected == Mode::custom ? i : 0);
+    std::ranges::stable_sort(entries, {}, [&](const auto& entry) {
+        const auto found = priority.find(toText(entry.sound->name));
+        return found == priority.end() ? favorites.size() : found->second;
+    });
+}
+
+void SoundOrder::toggleFavorite(const SoundFolder& folder, const juce::String& name)
+{
+    if (isFavorite(name))
+        favorites.removeString(name);
+    else
+        favorites.add(name);
+    settings.setValue(favoriteKey(folder), favorites.joinIntoString("\n"));
 }
 
 void SoundOrder::swap(const SoundFolder& folder, const juce::String& first, const juce::String& second)
 {
-    const auto key = orderKey(folder);
-    const auto a = names.indexOf(first);
-    const auto b = names.indexOf(second);
+    const auto starred = isFavorite(first);
+    if (starred != isFavorite(second))
+        return;
+    auto& group = starred ? favorites : names;
+    const auto a = group.indexOf(first);
+    const auto b = group.indexOf(second);
     if (selected != Mode::custom || a < 0 || b < 0 || a == b)
         return;
-    names.strings.swap(a, b);
-    settings.setValue(key, names.joinIntoString("\n"));
+    group.strings.swap(a, b);
+    settings.setValue(starred ? favoriteKey(folder) : orderKey(folder), group.joinIntoString("\n"));
 }
 
 void SoundOrder::bySound(const SoundFolder& folder, std::vector<PresetList::Entry>& entries)

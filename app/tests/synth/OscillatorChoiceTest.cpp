@@ -534,7 +534,8 @@ TEST_CASE("Solo goes off when the list of sounds hides its button, and stays off
     juce::String way, back;
     SUBCASE("the list of sounds")
     {
-        way = back = "Sound: " + rig.shownSoundName();
+        way = "Sound: " + rig.shownSoundName();
+        back = "Edit";
     }
     SUBCASE("Save as")
     {
@@ -548,7 +549,7 @@ TEST_CASE("Solo goes off when the list of sounds hides its button, and stays off
     CHECK_FALSE(rig.instrument.isSolo());
     CHECK(rig.isHeard());
 
-    test::press(rig.page->titleRow(), back);
+    test::press(back == "Edit" ? *rig.page : rig.page->titleRow(), back);
     rig.settle();
     REQUIRE(controls.isVisible());
     CHECK_FALSE(rig.solo().getToggleState());

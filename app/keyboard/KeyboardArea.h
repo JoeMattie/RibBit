@@ -138,6 +138,8 @@ private:
     juce::Component entryStrip;
     ToolButton octaveDown{Icon::stepBack, "Octave", "Octave down", "Shows lower keys"};
     ToolButton octaveUp{Icon::stepForward, "Octave", "Octave up", "Shows higher keys"};
+    class SnapButton;
+    std::unique_ptr<SnapButton> recSnap;
     ChoiceButton root;
     ChoiceButton scale;
     ToolButton scaleOnly{"Scale", "Only", "Scale only", "Hide notes outside the chosen scale or chord"};

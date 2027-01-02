@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ChordTracks.h"
+#include "HeardSteps.h"
 #include "WaitingKeys.h"
 
 #include <cstdint>
@@ -18,6 +19,7 @@ public:
         Press press;
         Pitch pitch;
         std::uint32_t visit;                  ///< The one for which its note counts.
+        NoteOffset offset;
         bool beginsNote;                      ///< It is the first, or counts for another visit than the key before.
         std::optional<int> track = {};        ///< Where its note is written. Empty while the key waits.
         std::optional<std::uint32_t> up = {}; ///< The visit at which it was let go.
@@ -40,11 +42,11 @@ public:
     /// Null for every press that is not here.
     const Key* find(Press) const;
     std::vector<Press> allDown() const;
-    std::uint32_t visitOfNewest() const { return keys.back().visit; }
+    RecordedStart newestStart() const { return {keys.back().visit, keys.back().offset}; }
     /// Those that have no track for their note yet.
     std::vector<Key> waiting() const;
 
-    void add(Press, Pitch, std::uint32_t visit, int trackOfCursor);
+    void add(Press, Pitch, RecordedStart, int trackOfCursor);
     /// Gives each of these keys a track for its note. Those that count for the same step lie by pitch. A key whose
     /// track one of them gets is not here any more, because the new note ends its own.
     std::vector<Placed> place(WaitingKeys::Keys);

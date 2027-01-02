@@ -248,7 +248,8 @@ struct WholePage {
     {
         juce::MouseEvent::setDoubleClickTimeout(600);
         window.setWantsKeyboardFocus(true); // As the real one does.
-        test::buttonNamed(page, "Instrument Edit").onClick();
+        test::press(page, "Instrument Edit");
+        test::press(test::find<SoundList>(page, "Sounds"), "Edit");
         test::letTimeGoBy(20);
     }
     ~WholePage() { juce::MouseEvent::setDoubleClickTimeout(timeBefore); }

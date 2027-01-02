@@ -409,6 +409,8 @@ public:
     /// Whether the round record button is on. Off at first.
     bool isRecordOn() const { return recordOn; }
     void setRecordOn(bool);
+    RecSnap recSnap() const { return snap; }
+    void setRecSnap(RecSnap choice) { snap = choice; }
     /// Whether keys are written on the steps where they are heard: while the notes play with isWriting() and
     /// isRecordOn(), and the notes are in view. All that changes the song from then on is one undo step, until the last
     /// note or stop that waits for its step is written.
@@ -745,6 +747,7 @@ private:
     void pressToRecordInArp(const WaitingKeys::Key&, Press slidFrom, bool waits, bool areOthersHeld);
     void writeRecorded(const WaitingKeys::Keys&);
     void writeRecorded(const WaitingKeys::Key&, int track);
+    RecordedStart startAt(LiveEngine::Clock::time_point when, bool together) const;
     std::uint32_t visitAt(LiveEngine::Clock::time_point when) const;
     void letGoInRecording(Press, LiveEngine::Clock::time_point when);
     void placeRecorded(WaitingKeys::Time);
@@ -918,6 +921,7 @@ private:
     DragAction chosenDragAction = DragAction::move;
     bool writing = true;
     bool recordOn = false;
+    RecSnap snap = RecSnap::one;
 
     bool metronomeOn = false;
     bool halfSpeed = false;

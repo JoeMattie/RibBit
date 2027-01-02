@@ -30,6 +30,12 @@ struct QuickPage : DeskRig {
     Pitch pitchAt(int track, int step) const { return std::get<Note>(app.workspace.shownSlot({track, step})).pitch; }
 
     juce::Button& button(const juce::String& text) { return PageRig::button(page, text); }
+    void editSound()
+    {
+        test::click(page, "Instrument Edit");
+        PageRig::button(*partOf<LargePanel>(page), "Edit").onClick();
+        settle();
+    }
     SongBrowser* songBrowser() override
     {
         auto* open = partOf<SongWindow>(page);

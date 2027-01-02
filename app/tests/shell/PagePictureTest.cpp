@@ -1,3 +1,4 @@
+#include "PageWithButtons.h"
 #include "../Messages.h"
 #include "../midi/PretendKeyboards.h"
 #include "../controls/Rig.h"
@@ -73,6 +74,12 @@ struct PageWithNotes : Rig {
         deliverMessages();
     }
     ~PageWithNotes() { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }
+
+    void openEditor()
+    {
+        click(*page, "Instrument Edit");
+        pressText(find<juce::Component>(*page, "Sounds"), "Edit");
+    }
 
     std::array<float, 2048> hear()
     {
@@ -166,7 +173,7 @@ TEST_CASE("pictures of the page to check by eye")
     rig.app.workspace.togglePlay();
     deliverMessages();
     rig.keepInEverySize("playing");
-    pressText(*rig.page, "Edit");
+    rig.openEditor();
     rig.keepInEverySize("playing-synth-open");
     const auto keepWith = [&](const char* control, const ControlValue& value, const juce::String& name) {
         REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, control, value)));
@@ -208,7 +215,7 @@ TEST_CASE("pictures of the two rows of controls: the mixer closed and open, the 
     rig.keepInEverySize("rows-mixer-master");
     REQUIRE(workspace.change(setMasterEffect(0, NoEffect{}))); // It has a button Edit of its own.
     rig.deliverChanges();
-    pressText(*rig.page, "Edit");
+    rig.openEditor();
     rig.keepInEverySize("rows-synth-open");
     pressText(*rig.page, "Piano");
     deliverMessages();
@@ -244,7 +251,7 @@ TEST_CASE("pictures of the arpeggiator: off, on, all at once, with the chord of 
         REQUIRE(rig.app.editor.apply(setInstrumentControl(InstrumentNumber{1}, id, value)).ok());
         deliverMessages();
     };
-    pressText(*rig.page, "Edit");
+    rig.openEditor();
     rig.keepInEverySize("arp-off");
     set("arpeggio", std::string{"on"});
     set("arpeggio_2", 4.0);
@@ -389,7 +396,7 @@ TEST_CASE("pictures of the page at half speed")
     rig.app.workspace.togglePlay();
     deliverMessages();
     rig.keepInEverySize("half-speed-playing-mixer-open");
-    pressText(*rig.page, "Edit");
+    rig.openEditor();
     rig.keepInEverySize("half-speed-playing-synth-open");
     rig.app.workspace.togglePlay();
     deliverMessages();
@@ -402,7 +409,7 @@ TEST_CASE("pictures of a wave that somebody draws: before the first stroke, in t
     PageWithNotes rig{folder.files()};
     waitForSoundsOnDisk(rig);
     HiddenWindow window{*rig.page};
-    pressText(*rig.page, "Edit");
+    rig.openEditor();
     REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "waveform", "organ")));
     deliverMessages();
     pressText(*rig.page, "Draw new");
@@ -496,7 +503,7 @@ TEST_CASE("pictures of all hotkeys, with the pointer on the logo or the field in
             HiddenWindow window{*rig.page};
             for (const float from : {600.0f, x}) // It comes from somewhere else, or JUCE does not say that it enters.
                 window.releaseAt(field, {from, 22.0f}, juce::Time::currentTimeMillis());
-            deliverMessages();
+            letTimeGoBy(1050);
             rig.keepInEverySize(name);
         };
         const juce::String name = playsNotes ? "hotkeys-beside-piano" : "hotkeys";
@@ -526,7 +533,7 @@ TEST_CASE("pictures of the page while several steps are selected, so that Rotate
     pressText(*rig.page, "Rotate");
     pressText(*rig.page, "Mixer");
     rig.keepInEverySize("steps-selected-mixer-open");
-    pressText(*rig.page, "Edit");
+    rig.openEditor();
     rig.keepInEverySize("steps-selected-synth-open");
     pressText(*rig.page, "Piano");
 
@@ -573,7 +580,7 @@ TEST_CASE("pictures of the picker for the colour of an instrument")
     rig.keepInEverySize("colour-bright");
     rightClickNumber(); // Closes it.
 
-    pressText(*rig.page, "Edit");
+    rig.openEditor();
     deliverMessages();
     rightClickNumber();
     rig.keepInEverySize("colour-synth-open");
@@ -1211,8 +1218,10 @@ TEST_CASE("sound arrows and list choose presets with Instrument Edit closed and 
 
         for (const bool open : {false, true}) {
             CAPTURE(open);
-            if (open)
+            if (open) {
                 press(find(page, "Instrument Edit"));
+                press(buttonThatSays(find<juce::Component>(page, "Sounds"), "Edit"));
+            }
             press(name());
             CHECK(find(page, "Instrument Edit").getToggleState());
             CHECK_FALSE(find(page, "Piano").getToggleState());
@@ -1222,8 +1231,8 @@ TEST_CASE("sound arrows and list choose presets with Instrument Edit closed and 
             const juce::String chosen{sounds.at(index).sound.name};
             press(buttonThatSays(page, chosen));
             REQUIRE(current() == chosen);
-            if (!open)
-                press(find(page, "Instrument Edit"));
+            if (open)
+                press(buttonThatSays(find<juce::Component>(page, "Sounds"), "Edit"));
             else
                 press(name());
             REQUIRE(find(page, "Instrument Edit").getToggleState() == open);
@@ -1274,6 +1283,8 @@ TEST_CASE("Instrument Edit and Piano share the octave buttons and the pitch of c
             direct.lift(0);
         };
         press("Instrument Edit");
+        window.click(buttonThatSays(find<juce::Component>(page, "Sounds"), "Edit"), time += 500);
+        deliverMessages();
         keepToLookAt(page, "instrument-octaves-" + juce::String(width));
         CHECK(isInReach(buttonThatSays(page, "Knobs")));
         press("Octave down");
@@ -1499,6 +1510,49 @@ TEST_CASE("pictures of Edit off and on in both grids")
             }
             click(page, "Switch grid focus");
         }
+    }
+}
+
+TEST_CASE("Rec Snap pulls out beside the piano and accepts a drag or a keyboard choice")
+{
+    for (const int width : {1280, 960}) {
+        CAPTURE(width);
+        PageWithButtons rig;
+        rig.window.setSize(width, width * 5 / 8);
+        rig.page.setSize(width, width * 5 / 8);
+        auto& snap = find(rig.page, "Rec Snap");
+        const auto bounds = [&](juce::Component& c) { return rig.page.getLocalArea(&c, c.getLocalBounds()); };
+        const auto centre = [](juce::Component& c) { return c.getLocalBounds().toFloat().getCentre(); };
+        rig.window.pressAt(snap, centre(snap), rig.time += 1000);
+        auto& third = find(rig.page, "Snap 1/3");
+        REQUIRE(third.isShowing());
+        for (const auto* name : {"Octave down", "Octave up", "Pads"}) {
+            const auto other = bounds(find(rig.page, name));
+            CHECK_FALSE(other.intersects(bounds(snap)));
+            CHECK_FALSE(other.intersects(bounds(*third.getParentComponent())));
+        }
+        rig.window.dragTo(third, centre(third), rig.time += 100);
+        CHECK(third.getToggleState());
+        CHECK(rig.workspace.recSnap() == RecSnap::one);
+        keepToLookAt(rig.page, "rec-snap-" + juce::String(width));
+        rig.window.releaseAt(third, centre(third), rig.time += 100);
+        CHECK_FALSE(third.isShowing());
+        CHECK(rig.workspace.recSnap() == RecSnap::third);
+        rig.clickButton("Rec Snap");
+        REQUIRE(third.isShowing());
+        rig.type(juce::KeyPress::rightKey);
+        rig.type(juce::KeyPress::escapeKey);
+        CHECK_FALSE(third.isShowing());
+        CHECK(rig.workspace.recSnap() == RecSnap::third);
+        rig.clickButton("Rec Snap");
+        rig.type(juce::KeyPress::leftKey);
+        rig.type(juce::KeyPress::returnKey);
+        CHECK_FALSE(third.isShowing());
+        CHECK(rig.workspace.recSnap() == RecSnap::half);
+        rig.clickButton("Rec Snap");
+        rig.clickButton("Snap 4");
+        CHECK_FALSE(third.isShowing());
+        CHECK(rig.workspace.recSnap() == RecSnap::four);
     }
 }
 
