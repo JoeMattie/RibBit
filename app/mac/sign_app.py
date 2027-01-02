@@ -11,7 +11,7 @@ a commit that GitHub has on main of our repository.
 
 It needs a certificate "Developer ID Application" in the keychain, and a login for Apple's check that was stored
 there with "xcrun notarytool store-credentials <name>". Both stay there. The name of their owner and the number of
-the team are cut out of everything that is printed.
+the team, the login name and the home directory are cut out of failure messages.
 """
 
 import json
@@ -43,9 +43,14 @@ class KeepLocalSignature(Exception):
 
 
 def without_owner(text):
+    text = " ".join(text.split())
+    home = " ".join(str(Path.home()).split())
+    text = text.replace(home, "~")
     text = re.sub(r"(Developer ID \w+|Apple \w+): .*?\(\w{10}\)", r"\1", text)
     text = re.sub(r"\b([A-Z0-9]{10}|[A-F0-9]{40})\b", "...", text)
-    return re.sub(r"\S+@\S+", "...", text)
+    text = re.sub(r"\S+@\S+", "...", text)
+    profile = " ".join(os.environ.get(PROFILE, "").split())
+    return text.replace(profile, "...") if profile else text
 
 
 def run(step, *command, limit=STEP_LIMIT):
@@ -54,7 +59,7 @@ def run(step, *command, limit=STEP_LIMIT):
     except subprocess.TimeoutExpired:
         raise KeepLocalSignature(f"{step} took longer than {limit} seconds") from None
     if ended.returncode != 0:
-        raise KeepLocalSignature(f"{step} failed. {' '.join((ended.stdout + ended.stderr).split())}")
+        raise KeepLocalSignature(f"{step} failed. {ended.stdout} {ended.stderr}")
     return ended
 
 
@@ -147,7 +152,7 @@ def main():
         sign(app, version, commit)
     except (KeepLocalSignature, OSError) as reason:
         sys.exit("NOT SIGNED FOR OTHER MACS. The app keeps its local signature: " +
-                 " ".join(without_owner(str(reason)).split()))
+                 without_owner(str(reason)))
     print("Signed for other Macs, and checked by Apple.")
 
 
