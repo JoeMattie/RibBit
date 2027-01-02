@@ -457,8 +457,19 @@ void SongDesk::show(WhichSong song)
     if (!isBOpen) {
         makeSongB();
         const auto templateFile = activeDefaultTemplate();
-        if (templateFile != juce::File{})
-            return startNewSong(*songB, templateFile);
+        if (templateFile != juce::File{}) {
+            // Prepare Y before the switch. Opening it in view would reset the shared selection and copy position.
+            startWith(*songB);
+            return readTemplate(templateFile, [this](Song song) {
+                const auto opened = workspace.openAside(*aside, std::move(song), 0);
+                if (!opened)
+                    return ask(questions::couldNotOpen("New song", opened.error(), titleWithPlace(*songB)),
+                               {[this] { finish(); }});
+                songB->keeper->songOpened(aside->snapshot(), {});
+                changeSongs();
+                finish();
+            });
+        }
     }
     waitingToShow.reset();
     changeSongs();
