@@ -666,3 +666,20 @@ TEST_CASE("a finger draws like the mouse, also when it leaves the display")
         CHECK(rig.isDrawing());
     }
 }
+
+TEST_CASE("the wave and display headings return to their places after resizing during a drawing")
+{
+    DrawingRig rig;
+    auto& view = *rig.display().getParentComponent();
+    const auto headings = [&] {
+        return view.createComponentSnapshot(view.getLocalBounds().withBottom(rig.display().getY()));
+    };
+    const auto before = headings();
+    const auto bounds = rig.page->getBounds();
+    rig.drawNew();
+    rig.page->setSize(bounds.getWidth() + 200, bounds.getHeight());
+    rig.page->setBounds(bounds);
+    test::press(rig.nameLine(), "Cancel");
+    rig.settle();
+    CHECK(isSame(before, headings()));
+}
