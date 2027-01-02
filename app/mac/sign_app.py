@@ -47,10 +47,11 @@ def without_owner(text):
     home = " ".join(str(Path.home()).split())
     text = text.replace(home, "~")
     text = re.sub(r"(Developer ID \w+|Apple \w+): .*?\(\w{10}\)", r"\1", text)
-    text = re.sub(r"\b([A-Z0-9]{10}|[A-F0-9]{40})\b", "...", text)
-    text = re.sub(r"\S+@\S+", "...", text)
     profile = " ".join(os.environ.get(PROFILE, "").split())
-    return text.replace(profile, "...") if profile else text
+    if profile:
+        text = text.replace(profile, "...")
+    text = re.sub(r"\b([A-Z0-9]{10}|[A-F0-9]{40})\b", "...", text)
+    return re.sub(r"\S+@\S+", "...", text)
 
 
 def run(step, *command, limit=STEP_LIMIT):
