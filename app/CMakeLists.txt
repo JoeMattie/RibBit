@@ -173,7 +173,7 @@ if(ICONSEQUENCE_BUILD_TESTS)
         add_executable(${target} "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/TestMain.cpp"
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/TimeGoesBy.cpp" ${arg_SOURCES} ${own_runs})
         target_link_libraries(${target} PRIVATE iconsequence_ui doctest::doctest)
-        iconsequence_compiler_settings(${target})
+        iconsequence_test_settings(${target})
         if(prepares_app_h)
             target_precompile_headers(${target} REUSE_FROM iconsequence_header_for_tests)
             # TestMain.cpp makes doctest itself, which needs doctest.h in another way.
